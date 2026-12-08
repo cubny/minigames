@@ -57,6 +57,7 @@
   const MODE_META = {
     v2: {
       name: 'LANE STEER',
+      difficulty: 'NORMAL',
       hint: 'Steer lanes: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> / <kbd>←</kbd> <kbd>→</kbd> or click buttons / track',
       trackW: 3.3,
       wallH: 0.82,
@@ -66,6 +67,7 @@
     },
     v3: {
       name: 'DUAL SHIFT',
+      difficulty: 'HARD',
       hint: 'Steer: <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> (or click track) &nbsp;•&nbsp; Shape: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>',
       trackW: 3.3,
       wallH: 0.84,
@@ -75,6 +77,7 @@
     },
     v4: {
       name: 'MORPH RUN',
+      difficulty: 'EASY',
       hint: 'Morph shape: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> (or <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd>) or click buttons below',
       trackW: 1.55,
       wallH: 1.05,
@@ -360,7 +363,7 @@
     controlsBar.classList.remove('mode-v2', 'mode-v3', 'mode-v4');
     controlsBar.classList.add(`mode-${mode}`);
     stageWrap.classList.toggle('clickable', meta().clickableCanvas);
-    modesBtn.textContent = `${meta().name} (${mode})`;
+    modesBtn.textContent = `${meta().name} (${meta().difficulty})`;
     overlayHint.innerHTML = meta().hint;
 
     // Reset walls & player cleanly for the newly selected mode (fixes cross-mode wall mismatch crash)
