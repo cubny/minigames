@@ -14,6 +14,15 @@
         <h1>GAP CLICK</h1>
       </div>
       <div class="hud-stats">
+        <div class="shape-pill" id="shape-pill" title="Your current object shape">
+          <span class="stat-label">OBJECT</span>
+          <div class="shape-pill-val">
+            <svg viewBox="0 0 32 32" class="mini-shape-icon" id="hud-shape-svg" aria-hidden="true">
+              <circle cx="16" cy="16" r="10" />
+            </svg>
+            <span id="hud-shape-name">CIRCLE</span>
+          </div>
+        </div>
         <div class="stat">
           <span class="stat-label">SCORE</span>
           <span class="stat-value" id="score-val">0</span>
@@ -31,12 +40,12 @@
     </header>
 
     <main class="stage-wrap">
-      <canvas id="game-canvas" width="720" height="440"></canvas>
+      <canvas id="game-canvas" width="760" height="460"></canvas>
 
-      <!-- Unlock Banner -->
+      <!-- Unlock / Shape Shift Banner -->
       <div id="unlock-banner" class="unlock-banner hidden">
-        <span class="unlock-tag">NEW FORM UNLOCKED</span>
-        <span class="unlock-name">HEXAGON</span>
+        <span class="unlock-tag" id="banner-tag">NEW FORM UNLOCKED</span>
+        <span class="unlock-name" id="banner-name">HEXAGON + LANE 4</span>
       </div>
 
       <!-- Start / Game Over Overlay -->
@@ -45,8 +54,8 @@
           <p class="overlay-kicker" id="overlay-kicker">OLDBIT ARCADE</p>
           <h2 class="overlay-title" id="overlay-title">GAP CLICK</h2>
           <p class="overlay-desc" id="overlay-desc">
-            A wall is rushing toward you.<br />
-            Click the matching shape button in time to fit through the gap!
+            Steer your shape object into the matching hole in each approaching wall.<br />
+            Watch upcoming walls ahead to plan your next move!
           </p>
           <div class="overlay-score hidden" id="overlay-score-box">
             <div>
@@ -59,40 +68,34 @@
             </div>
           </div>
           <button id="start-btn" class="primary-btn">PLAY</button>
-          <p class="overlay-hint">Click buttons below or press keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></p>
+          <p class="overlay-hint">
+            Click lane buttons below or press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> / <kbd>←</kbd> <kbd>→</kbd>
+          </p>
         </div>
       </div>
     </main>
 
-    <!-- Shape Button Bar (from sketch) -->
-    <footer class="controls" id="controls-bar" aria-label="Shape controls">
-      <button class="shape-btn" data-shape="circle" aria-label="Circle (Key 1)">
-        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-          <circle cx="32" cy="32" r="20" />
-        </svg>
-        <span class="key-hint">1</span>
+    <!-- Lane Steering Button Bar -->
+    <footer class="controls" id="controls-bar" aria-label="Lane controls">
+      <button class="lane-btn active" data-lane="0" aria-label="Lane 1 (Key 1)">
+        <span class="lane-num">1</span>
+        <span class="lane-label">LANE 1</span>
       </button>
 
-      <button class="shape-btn" data-shape="triangle" aria-label="Triangle (Key 2)">
-        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-          <polygon points="32,12 54,50 10,50" />
-        </svg>
-        <span class="key-hint">2</span>
+      <button class="lane-btn" data-lane="1" aria-label="Lane 2 (Key 2)">
+        <span class="lane-num">2</span>
+        <span class="lane-label">LANE 2</span>
       </button>
 
-      <button class="shape-btn" data-shape="square" aria-label="Square (Key 3)">
-        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-          <rect x="13" y="13" width="38" height="38" rx="3" />
-        </svg>
-        <span class="key-hint">3</span>
+      <button class="lane-btn" data-lane="2" aria-label="Lane 3 (Key 3)">
+        <span class="lane-num">3</span>
+        <span class="lane-label">LANE 3</span>
       </button>
 
-      <button class="shape-btn locked" data-shape="hexagon" id="hex-btn" aria-label="Hexagon (Key 4, Unlocks at 10)">
-        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-          <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" />
-        </svg>
-        <span class="key-hint">4</span>
-        <span class="lock-badge">10</span>
+      <button class="lane-btn locked" data-lane="3" id="lane4-btn" aria-label="Lane 4 (Key 4, Unlocks after score 20)">
+        <span class="lane-num">4</span>
+        <span class="lane-label">LANE 4</span>
+        <span class="lock-badge">&gt;20</span>
       </button>
     </footer>
   </div>

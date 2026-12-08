@@ -21,7 +21,7 @@
 
 html, body {
   height: 100%;
-  background: radial-gradient(circle at 50% 20%, #171e33 0%, var(--bg) 72%);
+  background: radial-gradient(circle at 50% 18%, #182038 0%, var(--bg) 72%);
   color: var(--text);
   font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   display: flex;
@@ -32,11 +32,11 @@ html, body {
 }
 
 .cabinet {
-  width: min(760px, 96vw);
+  width: min(800px, 96vw);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 16px;
+  gap: 12px;
+  padding: 15px;
   background: var(--panel);
   border: 2px solid var(--panel-border);
   border-radius: 18px;
@@ -83,11 +83,40 @@ html, body {
   gap: 14px;
 }
 
+.shape-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 4px 10px;
+  background: #0f1524;
+  border: 1px solid #2b385c;
+  border-radius: 10px;
+  min-width: 116px;
+}
+
+.shape-pill-val {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.mini-shape-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--circle);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
 .stat {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  min-width: 58px;
+  min-width: 54px;
 }
 
 .stat-label {
@@ -128,7 +157,7 @@ html, body {
 .stage-wrap {
   position: relative;
   width: 100%;
-  aspect-ratio: 720 / 440;
+  aspect-ratio: 760 / 460;
   border-radius: 12px;
   overflow: hidden;
   border: 2px solid #263150;
@@ -142,23 +171,23 @@ html, body {
   display: block;
 }
 
-/* Unlock Banner */
+/* Unlock / Shift Banner */
 .unlock-banner {
   position: absolute;
-  top: 18px;
+  top: 14px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(24, 18, 43, 0.92);
   border: 2px solid var(--hexagon);
   box-shadow: 0 0 28px rgba(192, 132, 252, 0.45);
-  padding: 10px 22px;
+  padding: 8px 20px;
   border-radius: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
   pointer-events: none;
-  animation: bannerPop 0.35s cubic-bezier(0.2, 1.3, 0.4, 1);
+  animation: bannerPop 0.3s cubic-bezier(0.2, 1.3, 0.4, 1);
   z-index: 5;
 }
 
@@ -169,9 +198,9 @@ html, body {
 }
 
 .unlock-name {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 800;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.14em;
   color: var(--hexagon);
 }
 
@@ -196,7 +225,6 @@ html, body {
   place-items: center;
   padding: 20px;
   z-index: 10;
-  transition: opacity 0.2s ease;
 }
 
 .overlay.hidden,
@@ -205,7 +233,7 @@ html, body {
 }
 
 .overlay-card {
-  max-width: 420px;
+  max-width: 440px;
   width: 100%;
   text-align: center;
   display: flex;
@@ -300,90 +328,72 @@ kbd {
   color: var(--text);
 }
 
-/* Controls Bar (matches sketch) */
+/* Lane Controls Bar */
 .controls {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  gap: 10px;
   padding: 10px;
   background: #0e1320;
   border: 2px solid #242e4a;
   border-radius: 14px;
 }
 
-.shape-btn {
+.lane-btn {
   position: relative;
-  height: 78px;
+  height: 70px;
   border-radius: 12px;
   border: 2px solid #2a3656;
   background: linear-gradient(180deg, #1b233a 0%, #13192b 100%);
   color: var(--text);
+  font-family: inherit;
   cursor: pointer;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   transition: transform 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.2s ease;
   box-shadow: 0 4px 0 #090d18;
 }
 
-.shape-btn:hover:not(.locked) {
-  border-color: var(--accent, #5b6d99);
-  background: linear-gradient(180deg, #212b46 0%, #161d32 100%);
+.lane-btn:hover:not(.locked) {
+  border-color: #60a5fa;
+  background: linear-gradient(180deg, #212c49 0%, #172038 100%);
 }
 
-.shape-btn:active:not(.locked),
-.shape-btn.pressed {
+.lane-btn:active:not(.locked),
+.lane-btn.pressed {
   transform: translateY(3px);
   box-shadow: 0 1px 0 #090d18;
 }
 
-.shape-btn[data-shape="circle"] { --accent: var(--circle); }
-.shape-btn[data-shape="triangle"] { --accent: var(--triangle); }
-.shape-btn[data-shape="square"] { --accent: var(--square); }
-.shape-btn[data-shape="hexagon"] { --accent: var(--hexagon); }
-
-.shape-icon {
-  width: 44px;
-  height: 44px;
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 4.5;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 45%, transparent));
-  transition: transform 0.1s ease;
+.lane-btn.active:not(.locked) {
+  border-color: var(--active-color, #38bdf8);
+  background: linear-gradient(180deg, #223052 0%, #16203a 100%);
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--active-color, #38bdf8) 45%, transparent),
+    0 4px 0 #090d18;
 }
 
-.shape-btn:hover:not(.locked) .shape-icon {
-  transform: scale(1.08);
+.lane-num {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1;
 }
 
-.shape-btn.correct-flash {
-  border-color: var(--accent);
-  box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
-.shape-btn.wrong-flash {
-  border-color: var(--danger);
-  box-shadow: 0 0 20px rgba(251, 113, 133, 0.55);
-  animation: btnShake 0.22s ease;
-}
-
-@keyframes btnShake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-5px); }
-  75% { transform: translateX(5px); }
-}
-
-.key-hint {
-  position: absolute;
-  top: 6px;
-  left: 8px;
-  font-size: 11px;
-  font-weight: 700;
+.lane-label {
+  font-size: 10px;
+  letter-spacing: 0.16em;
   color: var(--muted);
+  font-weight: 700;
 }
 
-.shape-btn.locked {
+.lane-btn.active .lane-label {
+  color: var(--text);
+}
+
+.lane-btn.locked {
   opacity: 0.36;
   cursor: not-allowed;
   filter: grayscale(0.7);
@@ -391,7 +401,7 @@ kbd {
 
 .lock-badge {
   position: absolute;
-  bottom: 6px;
+  top: 6px;
   right: 8px;
   font-size: 10px;
   font-weight: 800;
@@ -402,12 +412,12 @@ kbd {
   color: #d8b4fe;
 }
 
-.shape-btn:not(.locked) .lock-badge {
+.lane-btn:not(.locked) .lock-badge {
   display: none;
 }
 
-.shape-btn.just-unlocked {
-  animation: unlockPulse 0.7s ease;
+.lane-btn.just-unlocked {
+  animation: unlockPulse 0.75s ease;
 }
 
 @keyframes unlockPulse {
@@ -416,17 +426,16 @@ kbd {
   100% { transform: scale(1); box-shadow: 0 4px 0 #090d18; }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 560px) {
   .cabinet {
     padding: 10px;
     gap: 10px;
   }
-  .shape-btn {
-    height: 64px;
+  .lane-btn {
+    height: 58px;
   }
-  .shape-icon {
-    width: 34px;
-    height: 34px;
+  .lane-num {
+    font-size: 20px;
   }
   .hud-brand h1 {
     font-size: 16px;
