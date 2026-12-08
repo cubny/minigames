@@ -169,9 +169,10 @@ html, body {
   width: 100%;
   height: 100%;
   display: block;
+  cursor: pointer;
 }
 
-/* Unlock / Shift Banner */
+/* Unlock Banner */
 .unlock-banner {
   position: absolute;
   top: 14px;
@@ -233,7 +234,7 @@ html, body {
 }
 
 .overlay-card {
-  max-width: 440px;
+  max-width: 460px;
   width: 100%;
   text-align: center;
   display: flex;
@@ -315,6 +316,7 @@ html, body {
 .overlay-hint {
   font-size: 11px;
   color: var(--muted);
+  line-height: 1.6;
 }
 
 kbd {
@@ -328,10 +330,10 @@ kbd {
   color: var(--text);
 }
 
-/* Lane Controls Bar */
+/* Controls Bar: Steer + Shape Morph */
 .controls {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: 78px 1fr 78px;
   gap: 10px;
   padding: 10px;
   background: #0e1320;
@@ -339,61 +341,111 @@ kbd {
   border-radius: 14px;
 }
 
-.lane-btn {
+.steer-btn {
   position: relative;
-  height: 70px;
+  height: 72px;
   border-radius: 12px;
   border: 2px solid #2a3656;
-  background: linear-gradient(180deg, #1b233a 0%, #13192b 100%);
-  color: var(--text);
+  background: linear-gradient(180deg, #1d2742 0%, #131a2e 100%);
+  color: #cbd5f5;
   font-family: inherit;
   cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  transition: transform 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.2s ease;
+  display: grid;
+  place-items: center;
   box-shadow: 0 4px 0 #090d18;
+  transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
 }
 
-.lane-btn:hover:not(.locked) {
+.steer-btn:hover {
   border-color: #60a5fa;
-  background: linear-gradient(180deg, #212c49 0%, #172038 100%);
+  background: linear-gradient(180deg, #243154 0%, #18213b 100%);
 }
 
-.lane-btn:active:not(.locked),
-.lane-btn.pressed {
+.steer-btn:active,
+.steer-btn.pressed {
   transform: translateY(3px);
   box-shadow: 0 1px 0 #090d18;
 }
 
-.lane-btn.active:not(.locked) {
-  border-color: var(--active-color, #38bdf8);
-  background: linear-gradient(180deg, #223052 0%, #16203a 100%);
-  box-shadow:
-    0 0 18px color-mix(in srgb, var(--active-color, #38bdf8) 45%, transparent),
-    0 4px 0 #090d18;
-}
-
-.lane-num {
-  font-size: 24px;
-  font-weight: 900;
+.steer-arrow {
+  font-size: 22px;
   line-height: 1;
 }
 
-.lane-label {
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  color: var(--muted);
-  font-weight: 700;
+.shape-group {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
 }
 
-.lane-btn.active .lane-label {
+.shape-btn {
+  position: relative;
+  height: 72px;
+  border-radius: 12px;
+  border: 2px solid #2a3656;
+  background: linear-gradient(180deg, #1b233a 0%, #13192b 100%);
   color: var(--text);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.08s ease, border-color 0.12s ease, box-shadow 0.12s ease, opacity 0.2s ease;
+  box-shadow: 0 4px 0 #090d18;
 }
 
-.lane-btn.locked {
+.shape-btn[data-shape="circle"] { --accent: var(--circle); }
+.shape-btn[data-shape="triangle"] { --accent: var(--triangle); }
+.shape-btn[data-shape="square"] { --accent: var(--square); }
+.shape-btn[data-shape="hexagon"] { --accent: var(--hexagon); }
+
+.shape-btn:hover:not(.locked) {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #212b46 0%, #161d32 100%);
+}
+
+.shape-btn:active:not(.locked),
+.shape-btn.pressed {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #090d18;
+}
+
+.shape-btn.active:not(.locked) {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, #222e4d 0%, #172038 100%);
+  box-shadow:
+    0 0 18px color-mix(in srgb, var(--accent) 48%, transparent),
+    0 4px 0 #090d18;
+}
+
+.shape-icon {
+  width: 38px;
+  height: 38px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+
+.key-hint {
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.steer-btn .key-hint {
+  top: auto;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 9px;
+}
+
+.shape-btn.locked {
   opacity: 0.36;
   cursor: not-allowed;
   filter: grayscale(0.7);
@@ -401,22 +453,22 @@ kbd {
 
 .lock-badge {
   position: absolute;
-  top: 6px;
-  right: 8px;
+  bottom: 5px;
+  right: 7px;
   font-size: 10px;
   font-weight: 800;
-  padding: 2px 6px;
+  padding: 2px 5px;
   border-radius: 5px;
   background: #231938;
   border: 1px solid #5b3b96;
   color: #d8b4fe;
 }
 
-.lane-btn:not(.locked) .lock-badge {
+.shape-btn:not(.locked) .lock-badge {
   display: none;
 }
 
-.lane-btn.just-unlocked {
+.shape-btn.just-unlocked {
   animation: unlockPulse 0.75s ease;
 }
 
@@ -426,16 +478,26 @@ kbd {
   100% { transform: scale(1); box-shadow: 0 4px 0 #090d18; }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 600px) {
   .cabinet {
     padding: 10px;
     gap: 10px;
   }
-  .lane-btn {
-    height: 58px;
+  .controls {
+    grid-template-columns: 56px 1fr 56px;
+    gap: 6px;
+    padding: 8px;
   }
-  .lane-num {
-    font-size: 20px;
+  .shape-group {
+    gap: 6px;
+  }
+  .steer-btn,
+  .shape-btn {
+    height: 60px;
+  }
+  .shape-icon {
+    width: 30px;
+    height: 30px;
   }
   .hud-brand h1 {
     font-size: 16px;
