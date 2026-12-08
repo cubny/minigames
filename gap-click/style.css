@@ -169,7 +169,6 @@ html, body {
   width: 100%;
   height: 100%;
   display: block;
-  cursor: pointer;
 }
 
 /* Unlock Banner */
@@ -330,57 +329,20 @@ kbd {
   color: var(--text);
 }
 
-/* Controls Bar: Steer + Shape Morph */
+/* Controls Bar: Shape Morph */
 .controls {
   display: grid;
-  grid-template-columns: 78px 1fr 78px;
-  gap: 10px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
   padding: 10px;
   background: #0e1320;
   border: 2px solid #242e4a;
   border-radius: 14px;
 }
 
-.steer-btn {
-  position: relative;
-  height: 72px;
-  border-radius: 12px;
-  border: 2px solid #2a3656;
-  background: linear-gradient(180deg, #1d2742 0%, #131a2e 100%);
-  color: #cbd5f5;
-  font-family: inherit;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  box-shadow: 0 4px 0 #090d18;
-  transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
-}
-
-.steer-btn:hover {
-  border-color: #60a5fa;
-  background: linear-gradient(180deg, #243154 0%, #18213b 100%);
-}
-
-.steer-btn:active,
-.steer-btn.pressed {
-  transform: translateY(3px);
-  box-shadow: 0 1px 0 #090d18;
-}
-
-.steer-arrow {
-  font-size: 22px;
-  line-height: 1;
-}
-
-.shape-group {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-}
-
 .shape-btn {
   position: relative;
-  height: 72px;
+  height: 76px;
   border-radius: 12px;
   border: 2px solid #2a3656;
   background: linear-gradient(180deg, #1b233a 0%, #13192b 100%);
@@ -417,8 +379,8 @@ kbd {
 }
 
 .shape-icon {
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   fill: none;
   stroke: var(--accent);
   stroke-width: 4.5;
@@ -429,20 +391,11 @@ kbd {
 
 .key-hint {
   position: absolute;
-  top: 5px;
-  left: 7px;
-  font-size: 10px;
+  top: 6px;
+  left: 8px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--muted);
-}
-
-.steer-btn .key-hint {
-  top: auto;
-  bottom: 5px;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-size: 9px;
 }
 
 .shape-btn.locked {
@@ -453,11 +406,11 @@ kbd {
 
 .lock-badge {
   position: absolute;
-  bottom: 5px;
-  right: 7px;
+  bottom: 6px;
+  right: 8px;
   font-size: 10px;
   font-weight: 800;
-  padding: 2px 5px;
+  padding: 2px 6px;
   border-radius: 5px;
   background: #231938;
   border: 1px solid #5b3b96;
@@ -484,20 +437,15 @@ kbd {
     gap: 10px;
   }
   .controls {
-    grid-template-columns: 56px 1fr 56px;
-    gap: 6px;
+    gap: 8px;
     padding: 8px;
   }
-  .shape-group {
-    gap: 6px;
-  }
-  .steer-btn,
   .shape-btn {
-    height: 60px;
+    height: 62px;
   }
   .shape-icon {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
   }
   .hud-brand h1 {
     font-size: 16px;

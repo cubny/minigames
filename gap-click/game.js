@@ -22,28 +22,25 @@
   const bannerTag = document.getElementById('banner-tag');
   const bannerName = document.getElementById('banner-name');
   const hexBtn = document.getElementById('hex-btn');
-  const steerLeftBtn = document.getElementById('steer-left');
-  const steerRightBtn = document.getElementById('steer-right');
   const shapeButtons = Array.from(document.querySelectorAll('.shape-btn'));
 
-  // Canvas & Elevated 3D Camera constants
+  // Canvas & Elevated 3D Single-Lane Camera constants
   const W = canvas.width;
   const H = canvas.height;
   const CX = W / 2;
-  const HORIZON_Y = H * 0.22; // Elevated camera looking down the track
+  const HORIZON_Y = H * 0.21; // Elevated camera looking down the single-lane track
   const CAM_Y = 2.15;
-  const FOCAL = 420;
-  const LANE_COUNT = 3;
-  const TRACK_W = 3.3;
-  const WALL_H = 0.84;
+  const FOCAL = 440;
+  const TRACK_W = 1.55; // Single-lane width
+  const WALL_H = 1.05;
   const WALL_DEPTH = 0.28;
-  const PLAYER_Z = 2.65;
-  const SPAWN_Z = 26.0;
-  const WALL_SPACING = 7.6;
+  const PLAYER_Z = 2.7;
+  const SPAWN_Z = 27.0;
+  const WALL_SPACING = 6.8;
 
   // Hexagon unlocks when score > 20 (at score 21)
   const HEX_UNLOCK_AFTER = 20;
-  const BEST_KEY = 'oldbit_gap_click_v3_best';
+  const BEST_KEY = 'oldbit_gap_click_v4_best';
 
   const SHAPES = {
     circle: {
@@ -104,10 +101,6 @@
     osc.stop(now + duration);
   }
 
-  function sfxMove() {
-    playTone(250, 0.05, 'triangle', 0.06, 330);
-  }
-
   function sfxMorph() {
     playTone(420, 0.06, 'sine', 0.07, 560);
   }
@@ -136,9 +129,7 @@
   let best = Number(localStorage.getItem(BEST_KEY) || 0);
   let hexUnlocked = false;
 
-  // Player state
-  let playerLane = 1; // 0 = left, 1 = center, 2 = right
-  let playerX = 0; // smooth world X
+  // Player state (centered on the single lane)
   let playerShape = 'circle';
   let playerBounce = 0;
   let morphPulse = 0;
@@ -151,12 +142,11 @@
   let shakeTime = 0;
   let shakeIntensity = 0;
   let bannerTimer = 0;
-  let lastWallLane = -1;
   let lastWallShape = null;
 
   bestEl.textContent = best;
 
-  // 3D Projection helpers
+  // 3D Projection helper
   function project(x, y, z) {
     const safeZ = Math.max(0.2, z);
     const scale = FOCAL / safeZ;
@@ -167,17 +157,12 @@
     };
   }
 
-  function laneCenterX(laneIndex) {
-    const laneW = TRACK_W / LANE_COUNT;
-    return -TRACK_W / 2 + laneW * (laneIndex + 0.5);
-  }
-
   function getSpeedMultiplier() {
-    return 1 + Math.min(2.2, score * 0.045);
+    return 1 + Math.min(2.4, score * 0.05);
   }
 
   function getWorldSpeed() {
-    return 4.2 * getSpeedMultiplier();
+    return 4.5 * getSpeedMultiplier();
   }
 
   function getAvailableShapes() {
@@ -188,27 +173,15 @@
 
   function createWall(zPos, forceShape = null) {
     const pool = getAvailableShapes();
-
-    // Pick a single hole shape (slightly favor variety)
     let shape = forceShape || pool[Math.floor(Math.random() * pool.length)];
-    if (!forceShape && pool.length > 1 && shape === lastWallShape && Math.random() < 0.6) {
+    if (!forceShape && pool.length > 1 && shape === lastWallShape && Math.random() < 0.72) {
       const others = pool.filter((s) => s !== lastWallShape);
       shape = others[Math.floor(Math.random() * others.length)];
     }
-
-    // Pick a single lane for the hole (0, 1, or 2)
-    let lane = Math.floor(Math.random() * LANE_COUNT);
-    if (lane === lastWallLane && Math.random() < 0.6) {
-      const otherLanes = [0, 1, 2].filter((l) => l !== lastWallLane);
-      lane = otherLanes[Math.floor(Math.random() * otherLanes.length)];
-    }
-
     lastWallShape = shape;
-    lastWallLane = lane;
 
     return {
       z: zPos,
-      lane,
       shape,
       passed: false,
       hit: false,
@@ -252,7 +225,7 @@
     hexBtn.classList.add('just-unlocked');
     setTimeout(() => hexBtn.classList.remove('just-unlocked'), 800);
 
-    // Make the farthest queued wall a Hexagon so the player sees it right away
+    // Put a Hexagon on the farthest queued wall so the player sees it coming
     const farthest = walls.reduce((bestW, w) => (!bestW || w.z > bestW.z ? w : bestW), null);
     if (farthest && farthest.z > PLAYER_Z + 8) {
       farthest.shape = 'hexagon';
@@ -260,7 +233,7 @@
 
     showBanner('NEW FORM UNLOCKED', 'HEXAGON', SHAPES.hexagon.color, 2.6);
     sfxUnlock();
-    const p = project(playerX, 0.35, PLAYER_Z);
+    const p = project(0, 0.42, PLAYER_Z);
     addParticles(p.x, p.y, SHAPES.hexagon.color, 28, 280);
     updateHUD();
   }
@@ -299,14 +272,6 @@
     shakeIntensity = Math.max(shakeIntensity, intensity);
   }
 
-  function setPlayerLane(laneIdx) {
-    const clamped = Math.max(0, Math.min(LANE_COUNT - 1, laneIdx));
-    if (clamped !== playerLane) {
-      playerLane = clamped;
-      sfxMove();
-    }
-  }
-
   function setPlayerShape(shape) {
     if (shape === 'hexagon' && !hexUnlocked) return;
     if (playerShape !== shape) {
@@ -322,18 +287,16 @@
     state = 'playing';
     score = 0;
     hexUnlocked = false;
-    playerLane = 1;
-    playerX = laneCenterX(playerLane);
     playerShape = 'circle';
     playerBounce = 0;
     morphPulse = 0;
-    lastWallLane = -1;
     lastWallShape = null;
 
     walls = [
-      createWall(11.5),
-      createWall(11.5 + WALL_SPACING),
-      createWall(11.5 + WALL_SPACING * 2),
+      createWall(11.0),
+      createWall(11.0 + WALL_SPACING),
+      createWall(11.0 + WALL_SPACING * 2),
+      createWall(11.0 + WALL_SPACING * 3),
     ];
     particles = [];
     floatTexts = [];
@@ -350,7 +313,7 @@
     state = 'gameover';
     sfxCrash();
     triggerShake(0.38, 14);
-    const p = project(playerX, 0.35, PLAYER_Z);
+    const p = project(0, 0.42, PLAYER_Z);
     addParticles(p.x, p.y, '#fb7185', 36, 340);
 
     if (score > best) {
@@ -359,21 +322,10 @@
     }
     updateHUD();
 
-    const wrongLane = playerLane !== wall.lane;
-    const wrongShape = playerShape !== wall.shape;
-    let reason = 'WALL IMPACT!';
-    if (wrongLane && wrongShape) {
-      reason = `Missed the hole and needed ${SHAPES[wall.shape].label}.`;
-    } else if (wrongLane) {
-      reason = 'Steered into the solid wall instead of the hole.';
-    } else if (wrongShape) {
-      reason = `Right lane, but your ${SHAPES[playerShape].label} didn't fit the ${SHAPES[wall.shape].label} hole.`;
-    }
-
-    overlayKicker.textContent = 'CRASHED!';
+    overlayKicker.textContent = 'WALL IMPACT!';
     overlayTitle.textContent = 'GAME OVER';
     overlayDesc.textContent =
-      reason +
+      `Your ${SHAPES[playerShape].label} didn't fit the ${SHAPES[wall.shape].label} wall.` +
       (score > HEX_UNLOCK_AFTER
         ? ' Great run unlocking Hexagon!'
         : ` Reach score > ${HEX_UNLOCK_AFTER} to unlock Hexagon.`);
@@ -441,7 +393,7 @@
     ctx.fillStyle = glow;
     ctx.fillRect(0, HORIZON_Y - 12, W, 30);
 
-    // Track floor polygon
+    // Single-lane track floor polygon
     const nearL = project(-TRACK_W / 2, 0, 1.4);
     const nearR = project(TRACK_W / 2, 0, 1.4);
     const farL = project(-TRACK_W / 2, 0, SPAWN_Z);
@@ -449,7 +401,7 @@
 
     const trackGrad = ctx.createLinearGradient(0, farL.y, 0, nearL.y);
     trackGrad.addColorStop(0, '#0e1426');
-    trackGrad.addColorStop(1, '#1a233d');
+    trackGrad.addColorStop(1, '#1c2642');
     ctx.fillStyle = trackGrad;
     ctx.beginPath();
     ctx.moveTo(farL.x, farL.y);
@@ -459,35 +411,21 @@
     ctx.closePath();
     ctx.fill();
 
-    // Active player lane highlight strip
+    // Subtle colored lane glow matching player's active shape
     if (state === 'playing') {
-      const laneW = TRACK_W / LANE_COUNT;
-      const lx1 = -TRACK_W / 2 + laneW * playerLane;
-      const lx2 = lx1 + laneW;
-      const f1 = project(lx1, 0, SPAWN_Z);
-      const f2 = project(lx2, 0, SPAWN_Z);
-      const n1 = project(lx1, 0, 1.5);
-      const n2 = project(lx2, 0, 1.5);
-
       ctx.save();
-      ctx.globalAlpha = 0.12;
+      ctx.globalAlpha = 0.09;
       ctx.fillStyle = SHAPES[playerShape].color;
-      ctx.beginPath();
-      ctx.moveTo(f1.x, f1.y);
-      ctx.lineTo(f2.x, f2.y);
-      ctx.lineTo(n2.x, n2.y);
-      ctx.lineTo(n1.x, n1.y);
-      ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
 
     // Scrolling horizontal grid lines
-    ctx.strokeStyle = 'rgba(100, 130, 200, 0.18)';
-    ctx.lineWidth = 1.2;
-    const gridSpacing = 2.4;
+    ctx.strokeStyle = 'rgba(100, 130, 200, 0.22)';
+    ctx.lineWidth = 1.3;
+    const gridSpacing = 2.2;
     const offset = trackScroll % gridSpacing;
-    for (let z = 1.8 + (gridSpacing - offset); z < SPAWN_Z; z += gridSpacing) {
+    for (let z = 1.6 + (gridSpacing - offset); z < SPAWN_Z; z += gridSpacing) {
       const pL = project(-TRACK_W / 2, 0, z);
       const pR = project(TRACK_W / 2, 0, z);
       ctx.beginPath();
@@ -496,20 +434,15 @@
       ctx.stroke();
     }
 
-    // Lane divider lines
-    const laneW = TRACK_W / LANE_COUNT;
-    for (let i = 0; i <= LANE_COUNT; i++) {
-      const x = -TRACK_W / 2 + laneW * i;
-      const pFar = project(x, 0, SPAWN_Z);
-      const pNear = project(x, 0, 1.4);
-      const isEdge = i === 0 || i === LANE_COUNT;
-      ctx.strokeStyle = isEdge ? 'rgba(96, 165, 250, 0.55)' : 'rgba(120, 150, 220, 0.28)';
-      ctx.lineWidth = isEdge ? 2.5 : 1.5;
-      ctx.beginPath();
-      ctx.moveTo(pFar.x, pFar.y);
-      ctx.lineTo(pNear.x, pNear.y);
-      ctx.stroke();
-    }
+    // Track side rails (left and right edge of the single lane)
+    ctx.strokeStyle = 'rgba(96, 165, 250, 0.6)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(farL.x, farL.y);
+    ctx.lineTo(nearL.x, nearL.y);
+    ctx.moveTo(farR.x, farR.y);
+    ctx.lineTo(nearR.x, nearR.y);
+    ctx.stroke();
   }
 
   function drawWall(wall) {
@@ -539,7 +472,7 @@
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 1. 3D Top roof face (visible thanks to elevated camera)
+    // 1. 3D Top roof face (tinted with wall's shape color so upcoming walls are unmistakable!)
     const topGrad = ctx.createLinearGradient(0, bTL.y, 0, fTL.y);
     topGrad.addColorStop(0, '#334470');
     topGrad.addColorStop(1, '#263459');
@@ -552,40 +485,18 @@
     ctx.closePath();
     ctx.fill();
 
-    // Accent bar on top edge above the single hole so upcoming walls are super easy to read!
-    const laneW = TRACK_W / LANE_COUNT;
-    const hl1 = -TRACK_W / 2 + laneW * wall.lane;
-    const hl2 = hl1 + laneW;
-    const hbL = project(hl1, WALL_H, zBack);
-    const hbR = project(hl2, WALL_H, zBack);
-    const hfL = project(hl1, WALL_H, zFront);
-    const hfR = project(hl2, WALL_H, zFront);
-
     ctx.fillStyle = holeColor;
-    ctx.globalAlpha = alpha * 0.42;
-    ctx.beginPath();
-    ctx.moveTo(hbL.x, hbL.y);
-    ctx.lineTo(hbR.x, hbR.y);
-    ctx.lineTo(hfR.x, hfR.y);
-    ctx.lineTo(hfL.x, hfL.y);
-    ctx.closePath();
+    ctx.globalAlpha = alpha * 0.32;
     ctx.fill();
     ctx.globalAlpha = alpha;
 
-    ctx.strokeStyle = 'rgba(130, 165, 240, 0.35)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(bTL.x, bTL.y);
-    ctx.lineTo(bTR.x, bTR.y);
-    ctx.lineTo(fTR.x, fTR.y);
-    ctx.lineTo(fTL.x, fTL.y);
-    ctx.closePath();
+    ctx.strokeStyle = holeColor;
+    ctx.lineWidth = Math.max(1.2, 2 * (PLAYER_Z / zFront));
     ctx.stroke();
 
-    // 2. Front wall face with ONLY ONE geometric cutout (evenodd)
-    const holeCenterYWorld = WALL_H * 0.45;
-    const holeCenter = project(laneCenterX(wall.lane), holeCenterYWorld, zFront);
-    const holeRadiusPx = Math.min((wallW / LANE_COUNT) * 0.34, wallH * 0.35);
+    // 2. Front wall face with single centered geometric cutout (evenodd)
+    const holeCenter = project(0, WALL_H * 0.46, zFront);
+    const holeRadiusPx = Math.min(wallW * 0.33, wallH * 0.36);
 
     ctx.beginPath();
     ctx.rect(fTL.x, fTL.y, wallW, wallH);
@@ -599,14 +510,14 @@
 
     // Outer rim of front face
     ctx.strokeStyle = wall.hit ? '#fb7185' : '#4a6099';
-    ctx.lineWidth = Math.max(1.2, 2.2 * (PLAYER_Z / zFront));
+    ctx.lineWidth = Math.max(1.2, 2.4 * (PLAYER_Z / zFront));
     ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
 
-    // 3. Glowing colored outline around the single shape hole
+    // 3. Glowing colored outline around the shape cutout
     ctx.beginPath();
     traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx);
     ctx.strokeStyle = holeColor;
-    ctx.lineWidth = Math.max(1.8, Math.min(4.8, holeRadiusPx * 0.14));
+    ctx.lineWidth = Math.max(1.8, Math.min(5, holeRadiusPx * 0.14));
     ctx.shadowColor = holeColor;
     ctx.shadowBlur = zFront < 14 ? 14 : 6;
     ctx.stroke();
@@ -619,17 +530,17 @@
     if (state === 'idle') return;
 
     const info = SHAPES[playerShape];
-    const hoverY = 0.34 + Math.sin(playerBounce) * 0.035;
-    const pFloor = project(playerX, 0, PLAYER_Z);
-    const pObj = project(playerX, hoverY, PLAYER_Z);
-    const r = 30 * (1 + morphPulse * 0.18);
+    const hoverY = 0.42 + Math.sin(playerBounce) * 0.04;
+    const pFloor = project(0, 0, PLAYER_Z);
+    const pObj = project(0, hoverY, PLAYER_Z);
+    const r = 34 * (1 + morphPulse * 0.18);
 
     ctx.save();
 
     // Soft cast shadow on track floor
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
     ctx.beginPath();
-    ctx.ellipse(pFloor.x, pFloor.y, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
+    ctx.ellipse(pFloor.x, pFloor.y, r * 0.95, r * 0.28, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 3D depth extrusion silhouette
@@ -708,12 +619,6 @@
     }
 
     if (state === 'playing') {
-      // Smoothly glide player X toward target lane center
-      const targetX = laneCenterX(playerLane);
-      const lerpFactor = 1 - Math.exp(-22 * dt);
-      playerX += (targetX - playerX) * lerpFactor;
-
-      // Move all walls forward
       for (const w of walls) {
         const prevZ = w.z;
         w.z -= worldSpeed * dt;
@@ -721,7 +626,7 @@
         if (!w.passed && prevZ >= PLAYER_Z && w.z <= PLAYER_Z) {
           w.passed = true;
 
-          if (playerLane === w.lane && playerShape === w.shape) {
+          if (playerShape === w.shape) {
             score += 1;
             if (score > best) {
               best = score;
@@ -729,9 +634,9 @@
             }
             sfxPass(score);
 
-            const p = project(playerX, 0.35, PLAYER_Z);
+            const p = project(0, 0.42, PLAYER_Z);
             addParticles(p.x, p.y, SHAPES[playerShape].color, 18, 240);
-            addFloatText('FIT!', SHAPES[playerShape].color, p.x, p.y - 36);
+            addFloatText('FIT!', SHAPES[playerShape].color, p.x, p.y - 40);
 
             if (score > HEX_UNLOCK_AFTER && !hexUnlocked) {
               unlockHexagon();
@@ -791,7 +696,7 @@
       if (w.z > PLAYER_Z) drawWall(w);
     }
 
-    // 2. Player steerable object
+    // 2. Player object
     drawPlayerObject();
 
     // 3. Walls that just passed in front of player
@@ -821,28 +726,6 @@
     muteBtn.textContent = muted ? '🔇' : '🔊';
   });
 
-  // Steer buttons
-  steerLeftBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (state !== 'playing') return;
-    setPlayerLane(playerLane - 1);
-  });
-
-  steerRightBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (state !== 'playing') return;
-    setPlayerLane(playerLane + 1);
-  });
-
-  // Direct lane click/tap on canvas
-  canvas.addEventListener('pointerdown', (e) => {
-    if (state !== 'playing') return;
-    const rect = canvas.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / rect.width;
-    const targetLane = Math.min(LANE_COUNT - 1, Math.max(0, Math.floor(relX * LANE_COUNT)));
-    setPlayerLane(targetLane);
-  });
-
   // Shape morph buttons
   shapeButtons.forEach((btn) => {
     btn.addEventListener('pointerdown', (e) => {
@@ -865,28 +748,11 @@
     if (state !== 'playing') return;
 
     const key = e.key.toLowerCase();
-
-    if (e.key === 'ArrowLeft' || key === 'a') {
-      e.preventDefault();
-      steerLeftBtn.classList.add('pressed');
-      setTimeout(() => steerLeftBtn.classList.remove('pressed'), 100);
-      setPlayerLane(playerLane - 1);
-      return;
-    }
-
-    if (e.key === 'ArrowRight' || key === 'd') {
-      e.preventDefault();
-      steerRightBtn.classList.add('pressed');
-      setTimeout(() => steerRightBtn.classList.remove('pressed'), 100);
-      setPlayerLane(playerLane + 1);
-      return;
-    }
-
     const shapeMap = {
-      '1': 'circle',
-      '2': 'triangle',
-      '3': 'square',
-      '4': 'hexagon',
+      '1': 'circle', 'a': 'circle',
+      '2': 'triangle', 's': 'triangle',
+      '3': 'square', 'd': 'square',
+      '4': 'hexagon', 'f': 'hexagon',
     };
 
     if (key in shapeMap) {

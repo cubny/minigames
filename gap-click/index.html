@@ -54,8 +54,8 @@
           <p class="overlay-kicker" id="overlay-kicker">OLDBIT ARCADE</p>
           <h2 class="overlay-title" id="overlay-title">GAP CLICK</h2>
           <p class="overlay-desc" id="overlay-desc">
-            Steer your object into the single hole in each wall <strong>and</strong> morph its shape to match!<br />
-            Watch upcoming walls ahead to prepare.
+            Change your object's shape to fit through each approaching wall.<br />
+            Watch the upcoming walls ahead to prepare your next move!
           </p>
           <div class="overlay-score hidden" id="overlay-score-box">
             <div>
@@ -69,54 +69,41 @@
           </div>
           <button id="start-btn" class="primary-btn">PLAY</button>
           <p class="overlay-hint">
-            Steer: <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> (or click track) &nbsp;•&nbsp;
-            Shape: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>
+            Click shape buttons below or press <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>
           </p>
         </div>
       </div>
     </main>
 
-    <!-- Controls: Steer Left/Right + Morph Shape Buttons -->
-    <footer class="controls" id="controls-bar" aria-label="Game controls">
-      <button class="steer-btn" id="steer-left" aria-label="Steer Left (Left Arrow or A)">
-        <span class="steer-arrow">◀</span>
-        <span class="key-hint">A / ←</span>
+    <!-- Shape Morph Button Bar -->
+    <footer class="controls" id="controls-bar" aria-label="Shape morph controls">
+      <button class="shape-btn active" data-shape="circle" aria-label="Circle (Key 1)">
+        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
+          <circle cx="32" cy="32" r="20" />
+        </svg>
+        <span class="key-hint">1</span>
       </button>
 
-      <div class="shape-group" aria-label="Shape morph controls">
-        <button class="shape-btn active" data-shape="circle" aria-label="Circle (Key 1)">
-          <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-            <circle cx="32" cy="32" r="20" />
-          </svg>
-          <span class="key-hint">1</span>
-        </button>
+      <button class="shape-btn" data-shape="triangle" aria-label="Triangle (Key 2)">
+        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
+          <polygon points="32,12 54,50 10,50" />
+        </svg>
+        <span class="key-hint">2</span>
+      </button>
 
-        <button class="shape-btn" data-shape="triangle" aria-label="Triangle (Key 2)">
-          <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-            <polygon points="32,12 54,50 10,50" />
-          </svg>
-          <span class="key-hint">2</span>
-        </button>
+      <button class="shape-btn" data-shape="square" aria-label="Square (Key 3)">
+        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
+          <rect x="13" y="13" width="38" height="38" rx="3" />
+        </svg>
+        <span class="key-hint">3</span>
+      </button>
 
-        <button class="shape-btn" data-shape="square" aria-label="Square (Key 3)">
-          <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-            <rect x="13" y="13" width="38" height="38" rx="3" />
-          </svg>
-          <span class="key-hint">3</span>
-        </button>
-
-        <button class="shape-btn locked" data-shape="hexagon" id="hex-btn" aria-label="Hexagon (Key 4, Unlocks after score 20)">
-          <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-            <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" />
-          </svg>
-          <span class="key-hint">4</span>
-          <span class="lock-badge">&gt;20</span>
-        </button>
-      </div>
-
-      <button class="steer-btn" id="steer-right" aria-label="Steer Right (Right Arrow or D)">
-        <span class="steer-arrow">▶</span>
-        <span class="key-hint">D / →</span>
+      <button class="shape-btn locked" data-shape="hexagon" id="hex-btn" aria-label="Hexagon (Key 4, Unlocks after score 20)">
+        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
+          <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" />
+        </svg>
+        <span class="key-hint">4</span>
+        <span class="lock-badge">&gt;20</span>
       </button>
     </footer>
   </div>
