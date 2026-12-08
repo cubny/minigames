@@ -427,9 +427,17 @@ html, body {
   font-weight: 800;
 }
 
-.primary-btn {
+.overlay-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
   margin-top: 2px;
-  padding: 11px 40px;
+}
+
+.primary-btn {
+  padding: 11px 38px;
   border-radius: 10px;
   border: 2px solid #7dd3fc;
   background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
@@ -448,6 +456,29 @@ html, body {
 }
 
 .primary-btn:active {
+  transform: translateY(2px) scale(0.97);
+}
+
+.secondary-btn {
+  padding: 11px 22px;
+  border-radius: 10px;
+  border: 2px solid #35456e;
+  background: linear-gradient(180deg, #1d2640 0%, #141b30 100%);
+  color: #cbd5f5;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.secondary-btn:hover {
+  border-color: #60a5fa;
+  background: linear-gradient(180deg, #253152 0%, #19223b 100%);
+}
+
+.secondary-btn:active {
   transform: translateY(2px) scale(0.97);
 }
 

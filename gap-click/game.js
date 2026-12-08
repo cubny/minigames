@@ -21,7 +21,9 @@
   const finalScoreEl = document.getElementById('final-score');
   const finalBestEl = document.getElementById('final-best');
   const overlayHint = document.getElementById('overlay-hint');
+  const modeGrid = document.getElementById('mode-grid');
   const startBtn = document.getElementById('start-btn');
+  const chooseTypeBtn = document.getElementById('choose-type-btn');
   const unlockBanner = document.getElementById('unlock-banner');
   const bannerTag = document.getElementById('banner-tag');
   const bannerName = document.getElementById('banner-name');
@@ -517,7 +519,10 @@
     overlayTitle.textContent = 'GAP CLICK';
     overlayScoreBox.classList.add('hidden');
     overlayDesc.classList.add('hidden');
+    modeGrid.classList.remove('hidden');
+    chooseTypeBtn.classList.add('hidden');
     startBtn.textContent = 'PLAY';
+    overlayHint.innerHTML = meta().hint;
     initDemoForCurrentMode();
     refreshModeCardBests();
     updateHUD();
@@ -590,11 +595,15 @@
     finalScoreEl.textContent = score;
     finalBestEl.textContent = best;
     overlayScoreBox.classList.remove('hidden');
-    startBtn.textContent = 'PLAY AGAIN';
+    modeGrid.classList.add('hidden');
+    chooseTypeBtn.classList.remove('hidden');
+    startBtn.textContent = 'RETRY';
+    overlayHint.innerHTML = 'Press <kbd>Space</kbd> / <kbd>Enter</kbd> to retry &nbsp;•&nbsp; <kbd>Esc</kbd> to choose type';
 
     setTimeout(() => {
       if (state === 'gameover') {
         overlay.classList.remove('hidden');
+        startBtn.focus();
       }
     }, 360);
   }
@@ -1196,6 +1205,7 @@
   });
 
   modesBtn.addEventListener('click', openModeMenu);
+  chooseTypeBtn.addEventListener('click', openModeMenu);
   startBtn.addEventListener('click', startGame);
 
   muteBtn.addEventListener('click', () => {
@@ -1248,6 +1258,12 @@
   // Keyboard controls
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
+
+    if (state === 'gameover' && e.key === 'Escape') {
+      e.preventDefault();
+      openModeMenu();
+      return;
+    }
 
     if (state !== 'playing' && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
