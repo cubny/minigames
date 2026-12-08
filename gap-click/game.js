@@ -37,16 +37,61 @@
   const laneButtons = Array.from(document.querySelectorAll('.lane-btn'));
   const shapeButtons = Array.from(document.querySelectorAll('.shape-btn'));
 
-  // Canvas & Elevated 3D Camera constants
-  const W = canvas.width;
-  const H = canvas.height;
-  const CX = W / 2;
-  const HORIZON_Y = H * 0.21;
+  // Canvas & Elevated 3D Camera constants (updated dynamically on resize; desktop stays 760x460)
+  const DESKTOP_W = 760;
+  const DESKTOP_H = 460;
+  const DESKTOP_FOCAL = 430;
+  let W = DESKTOP_W;
+  let H = DESKTOP_H;
+  let CX = W / 2;
+  let HORIZON_Y = H * 0.21;
   const CAM_Y = 2.15;
-  const FOCAL = 430;
+  let FOCAL = DESKTOP_FOCAL;
+  let uiScale = 1;
   const WALL_DEPTH = 0.28;
   const PLAYER_Z = 2.65;
   const SPAWN_Z = 26.5;
+
+  function isTouchDevice() {
+    return window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  }
+
+  function resizeCanvas() {
+    const rect = stageWrap.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const aspect = rect.width / rect.height;
+
+    if (aspect >= 1.35) {
+      // Desktop & wide landscape: preserve exact 760x460 logical projection
+      W = DESKTOP_W;
+      H = DESKTOP_H;
+      CX = W / 2;
+      FOCAL = DESKTOP_FOCAL;
+      HORIZON_Y = H * 0.21;
+    } else {
+      // Portrait / narrow mobile: match stage aspect ratio without distortion
+      W = Math.round(rect.width);
+      H = Math.round(rect.height);
+      CX = W / 2;
+      const focalByW = (W * 0.86 * PLAYER_Z) / 3.3;
+      const focalByH = (H * 0.72 * PLAYER_Z) / CAM_Y;
+      FOCAL = Math.min(focalByW, focalByH);
+      const floorDrop = CAM_Y * (FOCAL / PLAYER_Z);
+      HORIZON_Y = Math.max(H * 0.18, Math.min(H * 0.36, H * 0.88 - floorDrop));
+    }
+
+    uiScale = FOCAL / DESKTOP_FOCAL;
+
+    const targetW = Math.round(W * dpr);
+    const targetH = Math.round(H * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
 
   // Hexagon unlocks when score > 20 (at score 21) with slow-motion grace window
   const HEX_UNLOCK_AFTER = 20;
@@ -59,6 +104,7 @@
       name: 'LANE STEER',
       difficulty: 'NORMAL',
       hint: 'Steer lanes: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> / <kbd>←</kbd> <kbd>→</kbd> or click buttons / track',
+      touchHint: 'Tap lane buttons below or slide on the track to steer',
       trackW: 3.3,
       wallH: 0.82,
       wallSpacing: 7.4,
@@ -69,6 +115,7 @@
       name: 'DUAL SHIFT',
       difficulty: 'HARD',
       hint: 'Steer: <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> (or click track) &nbsp;•&nbsp; Shape: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>',
+      touchHint: 'Steer with arrows or track &nbsp;•&nbsp; Tap shapes below to morph',
       trackW: 3.3,
       wallH: 0.84,
       wallSpacing: 7.6,
@@ -79,6 +126,7 @@
       name: 'MORPH RUN',
       difficulty: 'EASY',
       hint: 'Morph shape: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> (or <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd>) or click buttons below',
+      touchHint: 'Tap the shape buttons below to morph in time',
       trackW: 1.55,
       wallH: 1.05,
       wallSpacing: 6.8,
@@ -86,6 +134,10 @@
       clickableCanvas: false,
     },
   };
+
+  function getModeHint() {
+    return isTouchDevice() ? meta().touchHint : meta().hint;
+  }
 
   const SHAPES = {
     circle: {
@@ -364,7 +416,7 @@
     controlsBar.classList.add(`mode-${mode}`);
     stageWrap.classList.toggle('clickable', meta().clickableCanvas);
     modesBtn.textContent = `${meta().name} (${meta().difficulty})`;
-    overlayHint.innerHTML = meta().hint;
+    overlayHint.innerHTML = getModeHint();
 
     // Reset walls & player cleanly for the newly selected mode (fixes cross-mode wall mismatch crash)
     if (state !== 'playing') {
@@ -525,7 +577,7 @@
     modeGrid.classList.remove('hidden');
     chooseTypeBtn.classList.add('hidden');
     startBtn.textContent = 'PLAY';
-    overlayHint.innerHTML = meta().hint;
+    overlayHint.innerHTML = getModeHint();
     initDemoForCurrentMode();
     refreshModeCardBests();
     updateHUD();
@@ -601,12 +653,14 @@
     modeGrid.classList.add('hidden');
     chooseTypeBtn.classList.remove('hidden');
     startBtn.textContent = 'RETRY';
-    overlayHint.innerHTML = 'Press <kbd>Space</kbd> / <kbd>Enter</kbd> to retry &nbsp;•&nbsp; <kbd>Esc</kbd> to choose type';
+    overlayHint.innerHTML = isTouchDevice()
+      ? 'Tap RETRY to play again or CHOOSE TYPE to switch mode'
+      : 'Press <kbd>Space</kbd> / <kbd>Enter</kbd> to retry &nbsp;•&nbsp; <kbd>Esc</kbd> to choose type';
 
     setTimeout(() => {
       if (state === 'gameover') {
         overlay.classList.remove('hidden');
-        startBtn.focus();
+        if (!isTouchDevice()) startBtn.focus();
       }
     }, 360);
   }
@@ -738,7 +792,7 @@
     // Painted lane numbers for v2
     if (currentMode === 'v2') {
       ctx.save();
-      ctx.font = '800 15px ui-monospace, monospace';
+      ctx.font = `800 ${Math.max(11, Math.round(15 * uiScale))}px ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let i = 0; i < activeLaneCount; i++) {
@@ -929,7 +983,7 @@
     const hoverY = baseHover + Math.sin(playerBounce) * 0.035;
     const pFloor = project(playerX, 0, PLAYER_Z);
     const pObj = project(playerX, hoverY, PLAYER_Z);
-    const baseR = currentMode === 'v4' ? 34 : 30;
+    const baseR = (currentMode === 'v4' ? 34 : 30) * uiScale;
     const r = baseR * (1 + morphPulse * 0.18);
 
     ctx.save();
@@ -940,12 +994,12 @@
     ctx.fill();
 
     ctx.beginPath();
-    traceShapePath(ctx, playerShape, pObj.x, pObj.y + 6, r);
+    traceShapePath(ctx, playerShape, pObj.x, pObj.y + 6 * uiScale, r);
     ctx.fillStyle = 'rgba(10, 15, 28, 0.9)';
     ctx.fill();
     ctx.strokeStyle = info.color;
     ctx.globalAlpha = 0.45;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(1.5, 2 * uiScale);
     ctx.stroke();
 
     ctx.globalAlpha = 1;
@@ -955,7 +1009,7 @@
     ctx.fill();
 
     ctx.strokeStyle = info.color;
-    ctx.lineWidth = 4.5;
+    ctx.lineWidth = Math.max(2.5, 4.5 * uiScale);
     ctx.shadowColor = info.color;
     ctx.shadowBlur = 18 + morphPulse * 14;
     ctx.stroke();
@@ -982,11 +1036,12 @@
   }
 
   function drawFloatTexts() {
+    const fontSize = Math.max(13, Math.round(18 * uiScale));
     for (const ft of floatTexts) {
       const alpha = Math.max(0, ft.life / ft.maxLife);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = '800 18px ui-monospace, monospace';
+      ctx.font = `800 ${fontSize}px ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.fillStyle = ft.color;
       ctx.shadowColor = ft.color;
@@ -1216,13 +1271,20 @@
     muteBtn.textContent = muted ? '🔇' : '🔊';
   });
 
+  function flashPressed(el) {
+    el.classList.add('pressed');
+    setTimeout(() => el.classList.remove('pressed'), 100);
+  }
+
   // Lane buttons (v2)
   laneButtons.forEach((btn) => {
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      ensureAudio();
       if (state !== 'playing' || currentMode !== 'v2') return;
       const lane = Number(btn.dataset.lane);
       if (lane === 3 && !hexUnlocked) return;
+      flashPressed(btn);
       setPlayerLane(lane);
     });
   });
@@ -1230,30 +1292,65 @@
   // Steer buttons (v3)
   steerLeftBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    ensureAudio();
     if (state !== 'playing' || currentMode !== 'v3') return;
+    flashPressed(steerLeftBtn);
     setPlayerLane(playerLane - 1);
   });
 
   steerRightBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    ensureAudio();
     if (state !== 'playing' || currentMode !== 'v3') return;
+    flashPressed(steerRightBtn);
     setPlayerLane(playerLane + 1);
   });
 
-  // Direct lane click/tap on canvas (v2 & v3)
-  canvas.addEventListener('pointerdown', (e) => {
-    if (state !== 'playing' || !meta().clickableCanvas) return;
+  // Direct lane click/tap & slide on canvas (v2 & v3)
+  let activeCanvasPointerId = null;
+
+  function steerToCanvasClientX(clientX) {
     const rect = canvas.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / rect.width;
+    if (!rect.width) return;
+    const relX = (clientX - rect.left) / rect.width;
     const targetLane = Math.min(activeLaneCount - 1, Math.max(0, Math.floor(relX * activeLaneCount)));
     setPlayerLane(targetLane);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state !== 'playing' || !meta().clickableCanvas) return;
+    e.preventDefault();
+    ensureAudio();
+    activeCanvasPointerId = e.pointerId;
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    steerToCanvasClientX(e.clientX);
   });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (activeCanvasPointerId !== e.pointerId) return;
+    if (state !== 'playing' || !meta().clickableCanvas) return;
+    e.preventDefault();
+    steerToCanvasClientX(e.clientX);
+  });
+
+  function releaseCanvasPointer(e) {
+    if (activeCanvasPointerId === e.pointerId) {
+      activeCanvasPointerId = null;
+    }
+  }
+  canvas.addEventListener('pointerup', releaseCanvasPointer);
+  canvas.addEventListener('pointercancel', releaseCanvasPointer);
 
   // Shape morph buttons (v3 & v4)
   shapeButtons.forEach((btn) => {
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
+      ensureAudio();
       if (state !== 'playing' || currentMode === 'v2') return;
+      if (btn.classList.contains('locked')) return;
+      flashPressed(btn);
       setPlayerShape(btn.dataset.shape);
     });
   });
@@ -1331,8 +1428,17 @@
     }
   });
 
+  // Responsive canvas sizing
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => resizeCanvas());
+    ro.observe(stageWrap);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 60));
+
   // Init
   refreshModeCardBests();
   selectMode('v4');
+  resizeCanvas();
   requestAnimationFrame(loop);
 })();

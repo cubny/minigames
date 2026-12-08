@@ -28,7 +28,13 @@ html, body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  overscroll-behavior: none;
   user-select: none;
+  -webkit-user-select: none;
+}
+
+button {
+  touch-action: manipulation;
 }
 
 .cabinet {
@@ -193,6 +199,7 @@ html, body {
   width: 100%;
   height: 100%;
   display: block;
+  touch-action: none;
 }
 
 .stage-wrap.clickable #game-canvas {
@@ -266,8 +273,11 @@ html, body {
   inset: 0;
   background: rgba(8, 11, 18, 0.72);
   backdrop-filter: blur(2.5px);
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 12px 16px;
   z-index: 10;
 }
@@ -280,6 +290,7 @@ html, body {
 .overlay-card {
   max-width: 680px;
   width: 100%;
+  margin: auto;
   text-align: center;
   display: flex;
   flex-direction: column;
@@ -504,6 +515,7 @@ kbd {
   background: #0e1320;
   border: 2px solid #242e4a;
   border-radius: 14px;
+  touch-action: none;
 }
 
 /* Mode v2: Lane controls only */
@@ -738,29 +750,392 @@ kbd {
   100% { transform: scale(1); box-shadow: 0 4px 0 #090d18; }
 }
 
+@media (pointer: coarse) {
+  .controls .key-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 620px) {
+  html, body {
+    height: 100dvh;
+    align-items: stretch;
+  }
+
   .cabinet {
-    padding: 10px;
+    width: 100%;
+    height: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
     gap: 8px;
   }
+
+  .hud {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .hud-brand {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .badge {
+    display: none;
+  }
+
+  .hud-brand h1 {
+    font-size: 16px;
+    letter-spacing: 0.1em;
+    white-space: nowrap;
+  }
+
+  .mode-chip {
+    font-size: 10px;
+    padding: 5px 9px;
+    margin-left: auto;
+  }
+
+  .hud-stats {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .shape-pill {
+    min-width: 0;
+    padding: 3px 8px;
+    flex: 1 1 auto;
+  }
+
+  .shape-pill-val {
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .mini-shape-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  .stat {
+    min-width: 40px;
+  }
+
+  .stat-label {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+
+  .stat-value {
+    font-size: 15px;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+
+  .stage-wrap {
+    flex: 1 1 0;
+    min-height: 220px;
+    aspect-ratio: auto;
+  }
+
+  .unlock-banner {
+    top: 10px;
+    padding: 6px 14px;
+    max-width: calc(100% - 20px);
+  }
+
+  .unlock-name {
+    font-size: 14px;
+  }
+
+  .overlay {
+    padding: 10px;
+  }
+
+  .overlay-card {
+    gap: 8px;
+  }
+
+  .overlay-title {
+    font-size: 22px;
+  }
+
+  .overlay-score {
+    gap: 20px;
+    padding: 6px 16px;
+  }
+
   .mode-grid {
     grid-template-columns: 1fr;
-    gap: 6px;
+    gap: 7px;
   }
+
   .mode-card {
+    display: grid;
+    grid-template-columns: 88px 1fr;
+    grid-template-rows: auto auto auto;
+    column-gap: 10px;
+    row-gap: 2px;
+    align-items: center;
     padding: 8px 10px;
   }
+
+  .mode-preview {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    width: 88px;
+    height: 54px;
+  }
+
+  .mode-head {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .mode-sub {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+
+  .mode-best {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .primary-btn {
+    padding: 12px 36px;
+    min-height: 44px;
+  }
+
+  .secondary-btn {
+    padding: 11px 18px;
+    min-height: 44px;
+  }
+
+  .controls {
+    padding: 8px;
+    flex-shrink: 0;
+  }
+
+  .controls.mode-v2 .lane-controls {
+    gap: 7px;
+  }
+
+  .controls.mode-v4 .shape-group {
+    gap: 8px;
+  }
+
   .controls.mode-v3 {
-    grid-template-columns: 54px 1fr 54px;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto;
+    gap: 7px;
+  }
+
+  .controls.mode-v3 #steer-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .controls.mode-v3 #steer-right {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .controls.mode-v3 .shape-group {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    gap: 7px;
+  }
+
+  .lane-btn,
+  .shape-btn {
+    height: 64px;
+  }
+
+  .controls.mode-v3 .steer-btn {
+    height: 50px;
+  }
+
+  .controls.mode-v3 .shape-btn {
+    height: 60px;
+  }
+
+  .shape-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .lane-num {
+    font-size: 21px;
+  }
+
+  .lane-label {
+    font-size: 9px;
+    letter-spacing: 0.1em;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  html, body {
+    height: 100dvh;
+    align-items: stretch;
+  }
+
+  .cabinet {
+    width: 100%;
+    height: 100%;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
     gap: 6px;
   }
-  .lane-btn,
-  .steer-btn,
-  .shape-btn {
-    height: 58px;
+
+  .hud {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
   }
-  .shape-icon {
+
+  .hud-brand {
+    width: auto;
+  }
+
+  .hud-stats {
+    width: auto;
+    gap: 8px;
+  }
+
+  .badge {
+    display: none;
+  }
+
+  .hud-brand h1 {
+    font-size: 14px;
+  }
+
+  .shape-pill {
+    min-width: 92px;
+    padding: 2px 7px;
+  }
+
+  .shape-pill-val {
+    font-size: 11px;
+  }
+
+  .mini-shape-icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  .stat-label {
+    font-size: 9px;
+  }
+
+  .stat-value {
+    font-size: 14px;
+  }
+
+  .icon-btn {
     width: 30px;
     height: 30px;
+    font-size: 13px;
+  }
+
+  .stage-wrap {
+    flex: 1 1 0;
+    min-height: 140px;
+    aspect-ratio: auto;
+  }
+
+  .overlay {
+    padding: 8px 12px;
+  }
+
+  .overlay-card {
+    gap: 6px;
+  }
+
+  .overlay-title {
+    font-size: 19px;
+  }
+
+  .mode-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+
+  .mode-card {
+    display: flex;
+    flex-direction: column;
+    padding: 6px 8px;
+    gap: 3px;
+  }
+
+  .mode-preview {
+    display: none;
+  }
+
+  .primary-btn {
+    padding: 8px 28px;
+    font-size: 13px;
+  }
+
+  .secondary-btn {
+    padding: 8px 16px;
+    font-size: 12px;
+  }
+
+  .controls {
+    padding: 6px;
+    flex-shrink: 0;
+  }
+
+  .controls.mode-v3 {
+    grid-template-columns: 64px 1fr 64px;
+    grid-template-rows: auto;
+    gap: 6px;
+  }
+
+  .controls.mode-v3 #steer-left,
+  .controls.mode-v3 #steer-right,
+  .controls.mode-v3 .shape-group {
+    grid-column: auto;
+    grid-row: auto;
+  }
+
+  .lane-btn,
+  .steer-btn,
+  .shape-btn,
+  .controls.mode-v3 .steer-btn,
+  .controls.mode-v3 .shape-btn {
+    height: 48px;
+  }
+
+  .shape-icon {
+    width: 26px;
+    height: 26px;
   }
 }
