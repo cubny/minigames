@@ -16,7 +16,18 @@
       </div>
       <div class="hud-stats">
         <div class="shape-pill" id="shape-pill" title="Your current object shape">
-          <span class="stat-label">OBJECT</span>
+          <div class="shape-pill-top">
+            <span class="stat-label">OBJECT</span>
+            <div class="shift-preview hidden" id="shift-preview" title="Walls until shape shift">
+              <span class="shift-dots" id="shift-dots">
+                <i class="shift-dot"></i><i class="shift-dot"></i><i class="shift-dot"></i>
+              </span>
+              <span class="shift-arrow">→</span>
+              <svg viewBox="0 0 32 32" class="next-shape-icon" id="next-shape-svg" aria-hidden="true">
+                <polygon points="16,5 27,25 5,25" />
+              </svg>
+            </div>
+          </div>
           <div class="shape-pill-val">
             <svg viewBox="0 0 32 32" class="mini-shape-icon" id="hud-shape-svg" aria-hidden="true">
               <circle cx="16" cy="16" r="10" />
@@ -36,6 +47,7 @@
           <span class="stat-label">BEST</span>
           <span class="stat-value" id="best-val">0</span>
         </div>
+        <button id="pause-btn" class="icon-btn hidden" aria-label="Pause Game" title="Pause (P / Esc)">⏸</button>
         <button id="mute-btn" class="icon-btn" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
       </div>
     </header>
@@ -43,8 +55,32 @@
     <main class="stage-wrap" id="stage-wrap">
       <canvas id="game-canvas" width="760" height="460"></canvas>
 
-      <!-- Slow-Mo Vignette -->
+      <!-- Slow-Mo / Fever / Shadow Vignettes -->
       <div id="slowmo-vignette" class="slowmo-vignette hidden"></div>
+      <div id="fever-vignette" class="fever-vignette hidden"></div>
+      <div id="shadow-vignette" class="shadow-vignette hidden"></div>
+
+      <!-- Progressive In-Stage HUD Pills -->
+      <div class="stage-hud-left" id="stage-hud-left">
+        <div id="phase-pill" class="stage-pill phase-pill hidden">ACT 1 • CORE FLOW</div>
+        <div id="wave-pill" class="stage-pill wave-pill hidden">WAVE</div>
+        <div id="streak-pill" class="stage-pill streak-pill hidden">STREAK 3</div>
+        <div id="shield-pill" class="stage-pill shield-pill hidden">🛡 SHIELD</div>
+      </div>
+
+      <!-- Focus (Manual Slow-Mo) Control — Progressive Disclosure (Act 3+) -->
+      <button id="focus-btn" class="focus-btn hidden" type="button" aria-label="Activate Focus Slow-Mo (Space or Shift)">
+        <span class="focus-fill" id="focus-fill"></span>
+        <span class="focus-content">
+          <span class="focus-label">FOCUS</span>
+          <span class="focus-key">SPACE</span>
+        </span>
+      </button>
+
+      <!-- Resume Countdown -->
+      <div id="countdown-overlay" class="countdown-overlay hidden">
+        <span id="countdown-num" class="countdown-num">3</span>
+      </div>
 
       <!-- Unlock / Shift Banner -->
       <div id="unlock-banner" class="unlock-banner hidden">
@@ -52,19 +88,36 @@
         <span class="unlock-name" id="banner-name">HEXAGON</span>
       </div>
 
-      <!-- Mode Select / Game Over Overlay -->
+      <!-- Mode Select / Pause / Game Over Overlay -->
       <div id="overlay" class="overlay">
         <div class="overlay-card">
           <p class="overlay-kicker" id="overlay-kicker">CHOOSE GAME TYPE</p>
           <h2 class="overlay-title" id="overlay-title">GAP CLICK</h2>
 
+          <div class="overlay-badges hidden" id="overlay-badges">
+            <span class="new-best-badge hidden" id="new-best-badge">★ NEW BEST!</span>
+            <span class="medal-badge hidden" id="medal-badge">BRONZE</span>
+          </div>
+
           <div class="overlay-score hidden" id="overlay-score-box">
             <div>
-              <span class="mini-label">FINAL SCORE</span>
+              <span class="mini-label">SCORE</span>
               <strong id="final-score">0</strong>
             </div>
             <div>
-              <span class="mini-label">MODE BEST</span>
+              <span class="mini-label">WALLS</span>
+              <strong id="final-walls">0</strong>
+            </div>
+            <div>
+              <span class="mini-label">STREAK</span>
+              <strong id="final-streak">0</strong>
+            </div>
+            <div>
+              <span class="mini-label">MAX SPD</span>
+              <strong id="final-speed">1.0x</strong>
+            </div>
+            <div>
+              <span class="mini-label">BEST</span>
               <strong id="final-best">0</strong>
             </div>
           </div>
@@ -148,6 +201,7 @@
 
           <div class="overlay-actions">
             <button id="start-btn" class="primary-btn">PLAY</button>
+            <button id="restart-btn" class="secondary-btn hidden">RESTART</button>
             <button id="choose-type-btn" class="secondary-btn hidden">CHOOSE TYPE</button>
           </div>
           <p class="overlay-hint" id="overlay-hint">
