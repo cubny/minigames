@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Gap Click — OldBit Minigame</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="cabinet">
+    <header class="hud">
+      <div class="hud-brand">
+        <span class="badge">OLDBIT</span>
+        <h1>GAP CLICK</h1>
+      </div>
+      <div class="hud-stats">
+        <div class="stat">
+          <span class="stat-label">SCORE</span>
+          <span class="stat-value" id="score-val">0</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">SPEED</span>
+          <span class="stat-value" id="speed-val">1.0x</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">BEST</span>
+          <span class="stat-value" id="best-val">0</span>
+        </div>
+        <button id="mute-btn" class="icon-btn" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="720" height="440"></canvas>
+
+      <!-- Unlock Banner -->
+      <div id="unlock-banner" class="unlock-banner hidden">
+        <span class="unlock-tag">NEW FORM UNLOCKED</span>
+        <span class="unlock-name">HEXAGON</span>
+      </div>
+
+      <!-- Start / Game Over Overlay -->
+      <div id="overlay" class="overlay">
+        <div class="overlay-card">
+          <p class="overlay-kicker" id="overlay-kicker">OLDBIT ARCADE</p>
+          <h2 class="overlay-title" id="overlay-title">GAP CLICK</h2>
+          <p class="overlay-desc" id="overlay-desc">
+            A wall is rushing toward you.<br />
+            Click the matching shape button in time to fit through the gap!
+          </p>
+          <div class="overlay-score hidden" id="overlay-score-box">
+            <div>
+              <span class="mini-label">FINAL SCORE</span>
+              <strong id="final-score">0</strong>
+            </div>
+            <div>
+              <span class="mini-label">BEST</span>
+              <strong id="final-best">0</strong>
+            </div>
+          </div>
+          <button id="start-btn" class="primary-btn">PLAY</button>
+          <p class="overlay-hint">Click buttons below or press keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Shape Button Bar (from sketch) -->
+    <footer class="controls" id="controls-bar" aria-label="Shape controls">
+      <button class="shape-btn" data-shape="circle" aria-label="Circle (Key 1)">
+        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
+          <circle cx="32" cy="32" r="20" />
+        </svg>
+        <span class="key-hint">1</span>
+      </button>
+
+      <button class="shape-btn" data-shape="triangle" aria-label="Triangle (Key 2)">
+        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
+          <polygon points="32,12 54,50 10,50" />
+        </svg>
+        <span class="key-hint">2</span>
+      </button>
+
+      <button class="shape-btn" data-shape="square" aria-label="Square (Key 3)">
+        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
+          <rect x="13" y="13" width="38" height="38" rx="3" />
+        </svg>
+        <span class="key-hint">3</span>
+      </button>
+
+      <button class="shape-btn locked" data-shape="hexagon" id="hex-btn" aria-label="Hexagon (Key 4, Unlocks at 10)">
+        <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
+          <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" />
+        </svg>
+        <span class="key-hint">4</span>
+        <span class="lock-badge">10</span>
+      </button>
+    </footer>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
