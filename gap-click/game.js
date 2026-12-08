@@ -9,7 +9,10 @@
   const hudShapeSvg = document.getElementById('hud-shape-svg');
   const hudShapeName = document.getElementById('hud-shape-name');
   const shapePill = document.getElementById('shape-pill');
+  const modesBtn = document.getElementById('modes-btn');
   const muteBtn = document.getElementById('mute-btn');
+  const stageWrap = document.getElementById('stage-wrap');
+  const slowmoVignette = document.getElementById('slowmo-vignette');
   const overlay = document.getElementById('overlay');
   const overlayKicker = document.getElementById('overlay-kicker');
   const overlayTitle = document.getElementById('overlay-title');
@@ -17,30 +20,67 @@
   const overlayScoreBox = document.getElementById('overlay-score-box');
   const finalScoreEl = document.getElementById('final-score');
   const finalBestEl = document.getElementById('final-best');
+  const overlayHint = document.getElementById('overlay-hint');
   const startBtn = document.getElementById('start-btn');
   const unlockBanner = document.getElementById('unlock-banner');
   const bannerTag = document.getElementById('banner-tag');
   const bannerName = document.getElementById('banner-name');
+  const controlsBar = document.getElementById('controls-bar');
+  const lane4Btn = document.getElementById('lane4-btn');
   const hexBtn = document.getElementById('hex-btn');
+  const steerLeftBtn = document.getElementById('steer-left');
+  const steerRightBtn = document.getElementById('steer-right');
+
+  const modeCards = Array.from(document.querySelectorAll('.mode-card'));
+  const laneButtons = Array.from(document.querySelectorAll('.lane-btn'));
   const shapeButtons = Array.from(document.querySelectorAll('.shape-btn'));
 
-  // Canvas & Elevated 3D Single-Lane Camera constants
+  // Canvas & Elevated 3D Camera constants
   const W = canvas.width;
   const H = canvas.height;
   const CX = W / 2;
-  const HORIZON_Y = H * 0.21; // Elevated camera looking down the single-lane track
+  const HORIZON_Y = H * 0.21;
   const CAM_Y = 2.15;
-  const FOCAL = 440;
-  const TRACK_W = 1.55; // Single-lane width
-  const WALL_H = 1.05;
+  const FOCAL = 430;
   const WALL_DEPTH = 0.28;
-  const PLAYER_Z = 2.7;
-  const SPAWN_Z = 27.0;
-  const WALL_SPACING = 6.8;
+  const PLAYER_Z = 2.65;
+  const SPAWN_Z = 26.5;
 
-  // Hexagon unlocks when score > 20 (at score 21)
+  // Hexagon unlocks when score > 20 (at score 21) with slow-motion grace window
   const HEX_UNLOCK_AFTER = 20;
-  const BEST_KEY = 'oldbit_gap_click_v4_best';
+  const HEX_SLOW_DURATION = 2.9; // total seconds of slow-mo
+  const HEX_SLOW_RAMP = 0.85;    // final seconds easing back to normal speed
+  const HEX_SLOW_FACTOR = 0.35;  // 35% speed during slow-mo
+
+  const MODE_META = {
+    v2: {
+      name: 'LANE STEER',
+      hint: 'Steer lanes: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> / <kbd>←</kbd> <kbd>→</kbd> or click buttons / track',
+      trackW: 3.3,
+      wallH: 0.82,
+      wallSpacing: 7.4,
+      baseSpeed: 4.3,
+      clickableCanvas: true,
+    },
+    v3: {
+      name: 'DUAL SHIFT',
+      hint: 'Steer: <kbd>←</kbd> <kbd>→</kbd> / <kbd>A</kbd> <kbd>D</kbd> (or click track) &nbsp;•&nbsp; Shape: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>',
+      trackW: 3.3,
+      wallH: 0.84,
+      wallSpacing: 7.6,
+      baseSpeed: 4.15,
+      clickableCanvas: true,
+    },
+    v4: {
+      name: 'MORPH RUN',
+      hint: 'Morph shape: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> (or <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> <kbd>F</kbd>) or click buttons below',
+      trackW: 1.55,
+      wallH: 1.05,
+      wallSpacing: 6.8,
+      baseSpeed: 4.5,
+      clickableCanvas: false,
+    },
+  };
 
   const SHAPES = {
     circle: {
@@ -64,6 +104,26 @@
       svg: '<polygon points="16,5 25.5,10.5 25.5,21.5 16,27 6.5,21.5 6.5,10.5" />',
     },
   };
+
+  // Per-mode best score helpers
+  function bestKey(mode) {
+    return `oldbit_gap_click_best_${mode}`;
+  }
+
+  function loadBest(mode) {
+    return Number(localStorage.getItem(bestKey(mode)) || 0);
+  }
+
+  function saveBest(mode, val) {
+    localStorage.setItem(bestKey(mode), String(val));
+  }
+
+  function refreshModeCardBests() {
+    for (const m of ['v2', 'v3', 'v4']) {
+      const el = document.querySelector(`[data-mode-best="${m}"]`);
+      if (el) el.textContent = loadBest(m);
+    }
+  }
 
   // Retro Web Audio synth
   let audioCtx = null;
@@ -101,6 +161,10 @@
     osc.stop(now + duration);
   }
 
+  function sfxMove() {
+    playTone(255, 0.05, 'triangle', 0.06, 335);
+  }
+
   function sfxMorph() {
     playTone(420, 0.06, 'sine', 0.07, 560);
   }
@@ -111,28 +175,41 @@
     playTone(base * 1.5, 0.1, 'sine', 0.06, base * 1.7, 0.04);
   }
 
+  function sfxShift() {
+    playTone(520, 0.08, 'sine', 0.08, 660);
+    playTone(660, 0.1, 'triangle', 0.08, 780, 0.06);
+  }
+
   function sfxCrash() {
     playTone(140, 0.28, 'sawtooth', 0.14, 38);
     playTone(90, 0.34, 'square', 0.1, 30, 0.03);
   }
 
-  function sfxUnlock() {
-    playTone(440, 0.12, 'triangle', 0.11, null, 0);
-    playTone(554.37, 0.12, 'triangle', 0.11, null, 0.1);
-    playTone(659.25, 0.14, 'triangle', 0.11, null, 0.2);
-    playTone(880, 0.26, 'triangle', 0.13, null, 0.3);
+  function sfxUnlockSlowMo() {
+    // Slow-mo drop + bright fanfare
+    playTone(320, 0.35, 'sine', 0.09, 140, 0);
+    playTone(440, 0.14, 'triangle', 0.11, null, 0.05);
+    playTone(554.37, 0.14, 'triangle', 0.11, null, 0.17);
+    playTone(659.25, 0.16, 'triangle', 0.11, null, 0.29);
+    playTone(880, 0.32, 'triangle', 0.13, null, 0.42);
   }
 
   // Game State
+  let currentMode = 'v4'; // 'v2' | 'v3' | 'v4'
   let state = 'idle'; // 'idle' | 'playing' | 'gameover'
   let score = 0;
-  let best = Number(localStorage.getItem(BEST_KEY) || 0);
+  let best = loadBest(currentMode);
   let hexUnlocked = false;
+  let hexSlowTimer = 0;
 
-  // Player state (centered on the single lane)
+  // Player state
+  let activeLaneCount = 1;
+  let playerLane = 0;
+  let playerX = 0;
   let playerShape = 'circle';
   let playerBounce = 0;
   let morphPulse = 0;
+  let wallsUntilShift = 3; // used in v2
 
   // World state
   let walls = [];
@@ -142,11 +219,14 @@
   let shakeTime = 0;
   let shakeIntensity = 0;
   let bannerTimer = 0;
+  let lastWallLane = -1;
   let lastWallShape = null;
 
-  bestEl.textContent = best;
+  // Helpers
+  function meta() {
+    return MODE_META[currentMode];
+  }
 
-  // 3D Projection helper
   function project(x, y, z) {
     const safeZ = Math.max(0.2, z);
     const scale = FOCAL / safeZ;
@@ -157,12 +237,20 @@
     };
   }
 
-  function getSpeedMultiplier() {
-    return 1 + Math.min(2.4, score * 0.05);
+  function laneCenterX(laneIndex, laneCount) {
+    if (laneCount <= 1) return 0;
+    const tw = meta().trackW;
+    const laneW = tw / laneCount;
+    return -tw / 2 + laneW * (laneIndex + 0.5);
   }
 
-  function getWorldSpeed() {
-    return 4.5 * getSpeedMultiplier();
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
   }
 
   function getAvailableShapes() {
@@ -171,21 +259,59 @@
       : ['circle', 'triangle', 'square'];
   }
 
+  function getBaseSpeedMultiplier() {
+    return 1 + Math.min(2.3, score * 0.048);
+  }
+
+  function getSlowMoScale() {
+    if (hexSlowTimer <= 0) return 1;
+    if (hexSlowTimer > HEX_SLOW_RAMP) return HEX_SLOW_FACTOR;
+    const t = 1 - hexSlowTimer / HEX_SLOW_RAMP; // 0 -> 1
+    return HEX_SLOW_FACTOR + (1 - HEX_SLOW_FACTOR) * (t * t);
+  }
+
+  function getEffectiveSpeedMultiplier() {
+    return getBaseSpeedMultiplier() * getSlowMoScale();
+  }
+
+  function getWorldSpeed() {
+    return meta().baseSpeed * getEffectiveSpeedMultiplier();
+  }
+
   function createWall(zPos, forceShape = null) {
+    if (currentMode === 'v2') {
+      const pool = activeLaneCount === 4
+        ? ['circle', 'triangle', 'square', 'hexagon']
+        : ['circle', 'triangle', 'square'];
+      return {
+        z: zPos,
+        laneCount: activeLaneCount,
+        holes: shuffle(pool),
+        passed: false,
+        hit: false,
+      };
+    }
+
     const pool = getAvailableShapes();
     let shape = forceShape || pool[Math.floor(Math.random() * pool.length)];
-    if (!forceShape && pool.length > 1 && shape === lastWallShape && Math.random() < 0.72) {
+    if (!forceShape && pool.length > 1 && shape === lastWallShape && Math.random() < 0.68) {
       const others = pool.filter((s) => s !== lastWallShape);
       shape = others[Math.floor(Math.random() * others.length)];
     }
     lastWallShape = shape;
 
-    return {
-      z: zPos,
-      shape,
-      passed: false,
-      hit: false,
-    };
+    if (currentMode === 'v3') {
+      let lane = Math.floor(Math.random() * 3);
+      if (lane === lastWallLane && Math.random() < 0.6) {
+        const others = [0, 1, 2].filter((l) => l !== lastWallLane);
+        lane = others[Math.floor(Math.random() * others.length)];
+      }
+      lastWallLane = lane;
+      return { z: zPos, lane, shape, passed: false, hit: false };
+    }
+
+    // v4: single-lane centered hole
+    return { z: zPos, lane: 0, shape, passed: false, hit: false };
   }
 
   function showBanner(tag, name, color = '#c084fc', duration = 2.4) {
@@ -197,9 +323,34 @@
     bannerTimer = duration;
   }
 
+  function selectMode(mode) {
+    if (!MODE_META[mode]) return;
+    currentMode = mode;
+    best = loadBest(currentMode);
+
+    modeCards.forEach((card) => {
+      const isSel = card.dataset.mode === mode;
+      card.classList.toggle('selected', isSel);
+      card.setAttribute('aria-checked', String(isSel));
+    });
+
+    controlsBar.classList.remove('mode-v2', 'mode-v3', 'mode-v4');
+    controlsBar.classList.add(`mode-${mode}`);
+    stageWrap.classList.toggle('clickable', meta().clickableCanvas);
+    modesBtn.textContent = `${meta().name} (${mode})`;
+    overlayHint.innerHTML = meta().hint;
+
+    activeLaneCount = mode === 'v4' ? 1 : 3;
+    playerLane = mode === 'v4' ? 0 : 1;
+    playerX = laneCenterX(playerLane, activeLaneCount);
+    updateHUD();
+  }
+
   function updateHUD() {
     scoreEl.textContent = score;
-    speedEl.textContent = `${getSpeedMultiplier().toFixed(1)}x`;
+    const effSpeed = getEffectiveSpeedMultiplier();
+    speedEl.textContent = `${effSpeed.toFixed(1)}x`;
+    speedEl.classList.toggle('slowmo-text', hexSlowTimer > 0);
     bestEl.textContent = best;
 
     const info = SHAPES[playerShape];
@@ -209,6 +360,14 @@
     hudShapeSvg.style.stroke = info.color;
     shapePill.style.borderColor = info.color;
 
+    laneButtons.forEach((btn) => {
+      const idx = Number(btn.dataset.lane);
+      const isLocked = idx === 3 && !hexUnlocked;
+      btn.classList.toggle('locked', isLocked);
+      btn.classList.toggle('active', !isLocked && idx === playerLane);
+      btn.style.setProperty('--active-color', info.color);
+    });
+
     shapeButtons.forEach((btn) => {
       const s = btn.dataset.shape;
       const isLocked = s === 'hexagon' && !hexUnlocked;
@@ -217,24 +376,57 @@
     });
   }
 
+  function pickNextPlayerShapeV2(forceHex = false) {
+    if (forceHex) {
+      playerShape = 'hexagon';
+      return;
+    }
+    const pool = (activeLaneCount === 4
+      ? ['circle', 'triangle', 'square', 'hexagon']
+      : ['circle', 'triangle', 'square']
+    ).filter((s) => s !== playerShape);
+    playerShape = pool[Math.floor(Math.random() * pool.length)];
+  }
+
   function unlockHexagon() {
     if (hexUnlocked) return;
     hexUnlocked = true;
+    hexSlowTimer = HEX_SLOW_DURATION;
+    slowmoVignette.classList.remove('hidden');
 
-    hexBtn.classList.remove('locked');
-    hexBtn.classList.add('just-unlocked');
-    setTimeout(() => hexBtn.classList.remove('just-unlocked'), 800);
+    if (currentMode === 'v2') {
+      activeLaneCount = 4;
+      lane4Btn.classList.remove('locked');
+      lane4Btn.classList.add('just-unlocked');
+      setTimeout(() => lane4Btn.classList.remove('just-unlocked'), 850);
 
-    // Put a Hexagon on the farthest queued wall so the player sees it coming
-    const farthest = walls.reduce((bestW, w) => (!bestW || w.z > bestW.z ? w : bestW), null);
-    if (farthest && farthest.z > PLAYER_Z + 8) {
-      farthest.shape = 'hexagon';
+      // Upgrade queued walls ahead to 4 lanes so Hexagon appears immediately
+      for (const w of walls) {
+        if (!w.passed && w.z > PLAYER_Z + 4.5 && w.laneCount === 3) {
+          w.laneCount = 4;
+          w.holes = shuffle(['circle', 'triangle', 'square', 'hexagon']);
+        }
+      }
+      wallsUntilShift = 1;
+      showBanner('HEXAGON UNLOCKED • SLOW-MO', 'HEXAGON + LANE 4', SHAPES.hexagon.color, HEX_SLOW_DURATION);
+    } else {
+      hexBtn.classList.remove('locked');
+      hexBtn.classList.add('just-unlocked');
+      setTimeout(() => hexBtn.classList.remove('just-unlocked'), 850);
+
+      // Make the next approaching wall a Hexagon so the player experiences it during slow-mo!
+      const nextWall = walls
+        .filter((w) => !w.passed && w.z > PLAYER_Z + 3.0)
+        .sort((a, b) => a.z - b.z)[0];
+      if (nextWall) {
+        nextWall.shape = 'hexagon';
+      }
+      showBanner('HEXAGON UNLOCKED • SLOW-MO', 'NEW FORM: HEXAGON', SHAPES.hexagon.color, HEX_SLOW_DURATION);
     }
 
-    showBanner('NEW FORM UNLOCKED', 'HEXAGON', SHAPES.hexagon.color, 2.6);
-    sfxUnlock();
-    const p = project(0, 0.42, PLAYER_Z);
-    addParticles(p.x, p.y, SHAPES.hexagon.color, 28, 280);
+    sfxUnlockSlowMo();
+    const p = project(playerX, 0.38, PLAYER_Z);
+    addParticles(p.x, p.y, SHAPES.hexagon.color, 30, 290);
     updateHUD();
   }
 
@@ -272,7 +464,18 @@
     shakeIntensity = Math.max(shakeIntensity, intensity);
   }
 
+  function setPlayerLane(laneIdx) {
+    if (currentMode === 'v4') return;
+    const clamped = Math.max(0, Math.min(activeLaneCount - 1, laneIdx));
+    if (clamped !== playerLane) {
+      playerLane = clamped;
+      sfxMove();
+      updateHUD();
+    }
+  }
+
   function setPlayerShape(shape) {
+    if (currentMode === 'v2') return;
     if (shape === 'hexagon' && !hexUnlocked) return;
     if (playerShape !== shape) {
       playerShape = shape;
@@ -282,53 +485,83 @@
     }
   }
 
+  function openModeMenu() {
+    state = 'idle';
+    hexSlowTimer = 0;
+    slowmoVignette.classList.add('hidden');
+    unlockBanner.classList.add('hidden');
+    overlayKicker.textContent = 'CHOOSE GAME TYPE';
+    overlayTitle.textContent = 'GAP CLICK';
+    overlayScoreBox.classList.add('hidden');
+    overlayDesc.classList.add('hidden');
+    startBtn.textContent = 'PLAY';
+    refreshModeCardBests();
+    overlay.classList.remove('hidden');
+  }
+
   function startGame() {
     ensureAudio();
     state = 'playing';
     score = 0;
+    best = loadBest(currentMode);
     hexUnlocked = false;
-    playerShape = 'circle';
+    hexSlowTimer = 0;
+    slowmoVignette.classList.add('hidden');
+
+    activeLaneCount = currentMode === 'v4' ? 1 : 3;
+    playerLane = currentMode === 'v4' ? 0 : 1;
+    playerX = laneCenterX(playerLane, activeLaneCount);
+
+    const startPool = ['circle', 'triangle', 'square'];
+    playerShape = currentMode === 'v2'
+      ? startPool[Math.floor(Math.random() * startPool.length)]
+      : 'circle';
+    wallsUntilShift = 3;
     playerBounce = 0;
     morphPulse = 0;
+    lastWallLane = -1;
     lastWallShape = null;
 
+    const spacing = meta().wallSpacing;
     walls = [
-      createWall(11.0),
-      createWall(11.0 + WALL_SPACING),
-      createWall(11.0 + WALL_SPACING * 2),
-      createWall(11.0 + WALL_SPACING * 3),
+      createWall(11.2),
+      createWall(11.2 + spacing),
+      createWall(11.2 + spacing * 2),
+      createWall(11.2 + spacing * 3),
     ];
+
     particles = [];
     floatTexts = [];
     shakeTime = 0;
     bannerTimer = 0;
     unlockBanner.classList.add('hidden');
+    lane4Btn.classList.add('locked');
     hexBtn.classList.add('locked');
     overlay.classList.add('hidden');
 
     updateHUD();
   }
 
-  function endGame(wall) {
+  function endGame(reasonText) {
     state = 'gameover';
+    hexSlowTimer = 0;
+    slowmoVignette.classList.add('hidden');
     sfxCrash();
     triggerShake(0.38, 14);
-    const p = project(0, 0.42, PLAYER_Z);
+    const p = project(playerX, 0.38, PLAYER_Z);
     addParticles(p.x, p.y, '#fb7185', 36, 340);
 
     if (score > best) {
       best = score;
-      localStorage.setItem(BEST_KEY, String(best));
+      saveBest(currentMode, best);
     }
+    refreshModeCardBests();
     updateHUD();
 
-    overlayKicker.textContent = 'WALL IMPACT!';
-    overlayTitle.textContent = 'GAME OVER';
-    overlayDesc.textContent =
-      `Your ${SHAPES[playerShape].label} didn't fit the ${SHAPES[wall.shape].label} wall.` +
-      (score > HEX_UNLOCK_AFTER
-        ? ' Great run unlocking Hexagon!'
-        : ` Reach score > ${HEX_UNLOCK_AFTER} to unlock Hexagon.`);
+    overlayKicker.textContent = `GAME OVER • ${meta().name} (${currentMode})`;
+    overlayTitle.textContent = 'CRASHED!';
+    overlayDesc.textContent = reasonText;
+    overlayDesc.classList.remove('hidden');
     finalScoreEl.textContent = score;
     finalBestEl.textContent = best;
     overlayScoreBox.classList.remove('hidden');
@@ -377,9 +610,11 @@
 
   // Drawing functions
   function drawBackgroundAndTrack() {
+    const tw = meta().trackW;
+
     const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y + 40);
     sky.addColorStop(0, '#070a14');
-    sky.addColorStop(1, '#151e38');
+    sky.addColorStop(1, hexSlowTimer > 0 ? '#1d1638' : '#151e38');
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, HORIZON_Y + 40);
 
@@ -387,21 +622,21 @@
     ctx.fillRect(0, HORIZON_Y + 40, W, H - HORIZON_Y);
 
     const glow = ctx.createLinearGradient(0, HORIZON_Y - 12, 0, HORIZON_Y + 18);
+    const glowColor = hexSlowTimer > 0 ? 'rgba(192, 132, 252, 0.35)' : 'rgba(56, 189, 248, 0.25)';
     glow.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    glow.addColorStop(0.5, 'rgba(56, 189, 248, 0.25)');
+    glow.addColorStop(0.5, glowColor);
     glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, HORIZON_Y - 12, W, 30);
 
-    // Single-lane track floor polygon
-    const nearL = project(-TRACK_W / 2, 0, 1.4);
-    const nearR = project(TRACK_W / 2, 0, 1.4);
-    const farL = project(-TRACK_W / 2, 0, SPAWN_Z);
-    const farR = project(TRACK_W / 2, 0, SPAWN_Z);
+    const nearL = project(-tw / 2, 0, 1.4);
+    const nearR = project(tw / 2, 0, 1.4);
+    const farL = project(-tw / 2, 0, SPAWN_Z);
+    const farR = project(tw / 2, 0, SPAWN_Z);
 
     const trackGrad = ctx.createLinearGradient(0, farL.y, 0, nearL.y);
     trackGrad.addColorStop(0, '#0e1426');
-    trackGrad.addColorStop(1, '#1c2642');
+    trackGrad.addColorStop(1, '#1a2440');
     ctx.fillStyle = trackGrad;
     ctx.beginPath();
     ctx.moveTo(farL.x, farL.y);
@@ -411,44 +646,84 @@
     ctx.closePath();
     ctx.fill();
 
-    // Subtle colored lane glow matching player's active shape
+    // Active lane highlight strip
     if (state === 'playing') {
+      const laneW = tw / activeLaneCount;
+      const lx1 = -tw / 2 + laneW * playerLane;
+      const lx2 = lx1 + laneW;
+      const f1 = project(lx1, 0, SPAWN_Z);
+      const f2 = project(lx2, 0, SPAWN_Z);
+      const n1 = project(lx1, 0, 1.5);
+      const n2 = project(lx2, 0, 1.5);
+
       ctx.save();
-      ctx.globalAlpha = 0.09;
+      ctx.globalAlpha = 0.11;
       ctx.fillStyle = SHAPES[playerShape].color;
+      ctx.beginPath();
+      ctx.moveTo(f1.x, f1.y);
+      ctx.lineTo(f2.x, f2.y);
+      ctx.lineTo(n2.x, n2.y);
+      ctx.lineTo(n1.x, n1.y);
+      ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
 
     // Scrolling horizontal grid lines
-    ctx.strokeStyle = 'rgba(100, 130, 200, 0.22)';
-    ctx.lineWidth = 1.3;
-    const gridSpacing = 2.2;
+    ctx.strokeStyle = 'rgba(100, 130, 200, 0.2)';
+    ctx.lineWidth = 1.25;
+    const gridSpacing = 2.3;
     const offset = trackScroll % gridSpacing;
-    for (let z = 1.6 + (gridSpacing - offset); z < SPAWN_Z; z += gridSpacing) {
-      const pL = project(-TRACK_W / 2, 0, z);
-      const pR = project(TRACK_W / 2, 0, z);
+    for (let z = 1.7 + (gridSpacing - offset); z < SPAWN_Z; z += gridSpacing) {
+      const pL = project(-tw / 2, 0, z);
+      const pR = project(tw / 2, 0, z);
       ctx.beginPath();
       ctx.moveTo(pL.x, pL.y);
       ctx.lineTo(pR.x, pR.y);
       ctx.stroke();
     }
 
-    // Track side rails (left and right edge of the single lane)
-    ctx.strokeStyle = 'rgba(96, 165, 250, 0.6)';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(farL.x, farL.y);
-    ctx.lineTo(nearL.x, nearL.y);
-    ctx.moveTo(farR.x, farR.y);
-    ctx.lineTo(nearR.x, nearR.y);
-    ctx.stroke();
+    // Track side rails & lane dividers
+    const laneW = tw / activeLaneCount;
+    for (let i = 0; i <= activeLaneCount; i++) {
+      const x = -tw / 2 + laneW * i;
+      const pFar = project(x, 0, SPAWN_Z);
+      const pNear = project(x, 0, 1.4);
+      const isEdge = i === 0 || i === activeLaneCount;
+      ctx.strokeStyle = isEdge ? 'rgba(96, 165, 250, 0.58)' : 'rgba(120, 150, 220, 0.28)';
+      ctx.lineWidth = isEdge ? 2.5 : 1.5;
+      ctx.beginPath();
+      ctx.moveTo(pFar.x, pFar.y);
+      ctx.lineTo(pNear.x, pNear.y);
+      ctx.stroke();
+    }
+
+    // Painted lane numbers for v2
+    if (currentMode === 'v2') {
+      ctx.save();
+      ctx.font = '800 15px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < activeLaneCount; i++) {
+        const cx = laneCenterX(i, activeLaneCount);
+        const p = project(cx, 0, 2.15);
+        ctx.fillStyle =
+          i === playerLane && state === 'playing'
+            ? SHAPES[playerShape].color
+            : 'rgba(148, 163, 204, 0.45)';
+        ctx.fillText(String(i + 1), p.x, p.y);
+      }
+      ctx.restore();
+    }
   }
 
   function drawWall(wall) {
     const zFront = wall.z;
     const zBack = wall.z + WALL_DEPTH;
     if (zFront <= 0.6) return;
+
+    const tw = meta().trackW;
+    const wh = meta().wallH;
 
     let alpha = 1;
     if (zFront > SPAWN_Z - 4) {
@@ -457,22 +732,21 @@
       alpha = Math.max(0, (zFront - 0.7) / (PLAYER_Z - 1.0));
     }
 
-    const fBL = project(-TRACK_W / 2, 0, zFront);
-    const fBR = project(TRACK_W / 2, 0, zFront);
-    const fTL = project(-TRACK_W / 2, WALL_H, zFront);
-    const fTR = project(TRACK_W / 2, WALL_H, zFront);
+    const fBL = project(-tw / 2, 0, zFront);
+    const fBR = project(tw / 2, 0, zFront);
+    const fTL = project(-tw / 2, wh, zFront);
+    const fTR = project(tw / 2, wh, zFront);
 
-    const bTL = project(-TRACK_W / 2, WALL_H, zBack);
-    const bTR = project(TRACK_W / 2, WALL_H, zBack);
+    const bTL = project(-tw / 2, wh, zBack);
+    const bTR = project(tw / 2, wh, zBack);
 
     const wallW = fBR.x - fBL.x;
     const wallH = fBL.y - fTL.y;
-    const holeColor = SHAPES[wall.shape].color;
 
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 1. 3D Top roof face (tinted with wall's shape color so upcoming walls are unmistakable!)
+    // 1. 3D Top roof face
     const topGrad = ctx.createLinearGradient(0, bTL.y, 0, fTL.y);
     topGrad.addColorStop(0, '#334470');
     topGrad.addColorStop(1, '#263459');
@@ -485,43 +759,120 @@
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = holeColor;
-    ctx.globalAlpha = alpha * 0.32;
-    ctx.fill();
-    ctx.globalAlpha = alpha;
+    if (currentMode === 'v2') {
+      // Multi-hole wall (v2)
+      ctx.strokeStyle = 'rgba(130, 165, 240, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
 
-    ctx.strokeStyle = holeColor;
-    ctx.lineWidth = Math.max(1.2, 2 * (PLAYER_Z / zFront));
-    ctx.stroke();
+      const holeP = project(0, wh * 0.44, zFront);
+      const holeRadiusPx = Math.min((wallW / wall.laneCount) * 0.34, wallH * 0.34);
 
-    // 2. Front wall face with single centered geometric cutout (evenodd)
-    const holeCenter = project(0, WALL_H * 0.46, zFront);
-    const holeRadiusPx = Math.min(wallW * 0.33, wallH * 0.36);
+      ctx.beginPath();
+      ctx.rect(fTL.x, fTL.y, wallW, wallH);
+      for (let i = 0; i < wall.laneCount; i++) {
+        const lx = laneCenterX(i, wall.laneCount);
+        const center = project(lx, wh * 0.44, zFront);
+        traceShapePath(ctx, wall.holes[i], center.x, holeP.y, holeRadiusPx);
+      }
 
-    ctx.beginPath();
-    ctx.rect(fTL.x, fTL.y, wallW, wallH);
-    traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx);
+      const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
+      frontGrad.addColorStop(0, '#222f52');
+      frontGrad.addColorStop(1, '#141c33');
+      ctx.fillStyle = frontGrad;
+      ctx.fill('evenodd');
 
-    const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
-    frontGrad.addColorStop(0, '#222f52');
-    frontGrad.addColorStop(1, '#141c33');
-    ctx.fillStyle = frontGrad;
-    ctx.fill('evenodd');
+      // Panel dividers
+      const laneW = tw / wall.laneCount;
+      ctx.strokeStyle = 'rgba(100, 130, 200, 0.28)';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < wall.laneCount; i++) {
+        const dx = -tw / 2 + laneW * i;
+        const pT = project(dx, wh, zFront);
+        const pB = project(dx, 0, zFront);
+        ctx.beginPath();
+        ctx.moveTo(pT.x, pT.y);
+        ctx.lineTo(pB.x, pB.y);
+        ctx.stroke();
+      }
 
-    // Outer rim of front face
-    ctx.strokeStyle = wall.hit ? '#fb7185' : '#4a6099';
-    ctx.lineWidth = Math.max(1.2, 2.4 * (PLAYER_Z / zFront));
-    ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
+      ctx.strokeStyle = wall.hit ? '#fb7185' : '#4a6099';
+      ctx.lineWidth = Math.max(1.2, 2.2 * (PLAYER_Z / zFront));
+      ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
 
-    // 3. Glowing colored outline around the shape cutout
-    ctx.beginPath();
-    traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx);
-    ctx.strokeStyle = holeColor;
-    ctx.lineWidth = Math.max(1.8, Math.min(5, holeRadiusPx * 0.14));
-    ctx.shadowColor = holeColor;
-    ctx.shadowBlur = zFront < 14 ? 14 : 6;
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+      for (let i = 0; i < wall.laneCount; i++) {
+        const shape = wall.holes[i];
+        const color = SHAPES[shape].color;
+        const lx = laneCenterX(i, wall.laneCount);
+        const center = project(lx, wh * 0.44, zFront);
+        ctx.beginPath();
+        traceShapePath(ctx, shape, center.x, holeP.y, holeRadiusPx);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = Math.max(1.5, Math.min(4.5, holeRadiusPx * 0.14));
+        ctx.shadowColor = color;
+        ctx.shadowBlur = zFront < 12 ? 12 : 5;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+    } else {
+      // Single-hole wall (v3: 3 lanes with 1 hole; v4: 1 lane with 1 centered hole)
+      const holeColor = SHAPES[wall.shape].color;
+      const lanes = currentMode === 'v3' ? 3 : 1;
+      const laneW = tw / lanes;
+      const hl1 = -tw / 2 + laneW * wall.lane;
+      const hl2 = hl1 + laneW;
+      const hbL = project(hl1, wh, zBack);
+      const hbR = project(hl2, wh, zBack);
+      const hfL = project(hl1, wh, zFront);
+      const hfR = project(hl2, wh, zFront);
+
+      ctx.fillStyle = holeColor;
+      ctx.globalAlpha = alpha * 0.36;
+      ctx.beginPath();
+      ctx.moveTo(hbL.x, hbL.y);
+      ctx.lineTo(hbR.x, hbR.y);
+      ctx.lineTo(hfR.x, hfR.y);
+      ctx.lineTo(hfL.x, hfL.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = alpha;
+
+      ctx.strokeStyle = currentMode === 'v4' ? holeColor : 'rgba(130, 165, 240, 0.35)';
+      ctx.lineWidth = Math.max(1.2, 2 * (PLAYER_Z / zFront));
+      ctx.beginPath();
+      ctx.moveTo(bTL.x, bTL.y);
+      ctx.lineTo(bTR.x, bTR.y);
+      ctx.lineTo(fTR.x, fTR.y);
+      ctx.lineTo(fTL.x, fTL.y);
+      ctx.closePath();
+      ctx.stroke();
+
+      const holeCenter = project(laneCenterX(wall.lane, lanes), wh * 0.46, zFront);
+      const holeRadiusPx = Math.min((wallW / lanes) * 0.33, wallH * 0.36);
+
+      ctx.beginPath();
+      ctx.rect(fTL.x, fTL.y, wallW, wallH);
+      traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx);
+
+      const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
+      frontGrad.addColorStop(0, '#222f52');
+      frontGrad.addColorStop(1, '#141c33');
+      ctx.fillStyle = frontGrad;
+      ctx.fill('evenodd');
+
+      ctx.strokeStyle = wall.hit ? '#fb7185' : '#4a6099';
+      ctx.lineWidth = Math.max(1.2, 2.3 * (PLAYER_Z / zFront));
+      ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
+
+      ctx.beginPath();
+      traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx);
+      ctx.strokeStyle = holeColor;
+      ctx.lineWidth = Math.max(1.8, Math.min(5, holeRadiusPx * 0.14));
+      ctx.shadowColor = holeColor;
+      ctx.shadowBlur = zFront < 14 ? 14 : 6;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
 
     ctx.restore();
   }
@@ -530,20 +881,20 @@
     if (state === 'idle') return;
 
     const info = SHAPES[playerShape];
-    const hoverY = 0.42 + Math.sin(playerBounce) * 0.04;
-    const pFloor = project(0, 0, PLAYER_Z);
-    const pObj = project(0, hoverY, PLAYER_Z);
-    const r = 34 * (1 + morphPulse * 0.18);
+    const baseHover = currentMode === 'v4' ? 0.42 : 0.34;
+    const hoverY = baseHover + Math.sin(playerBounce) * 0.035;
+    const pFloor = project(playerX, 0, PLAYER_Z);
+    const pObj = project(playerX, hoverY, PLAYER_Z);
+    const baseR = currentMode === 'v4' ? 34 : 30;
+    const r = baseR * (1 + morphPulse * 0.18);
 
     ctx.save();
 
-    // Soft cast shadow on track floor
     ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
     ctx.beginPath();
-    ctx.ellipse(pFloor.x, pFloor.y, r * 0.95, r * 0.28, 0, 0, Math.PI * 2);
+    ctx.ellipse(pFloor.x, pFloor.y, r * 0.92, r * 0.28, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 3D depth extrusion silhouette
     ctx.beginPath();
     traceShapePath(ctx, playerShape, pObj.x, pObj.y + 6, r);
     ctx.fillStyle = 'rgba(10, 15, 28, 0.9)';
@@ -553,7 +904,6 @@
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Main glowing front body
     ctx.globalAlpha = 1;
     ctx.beginPath();
     traceShapePath(ctx, playerShape, pObj.x, pObj.y, r);
@@ -566,7 +916,6 @@
     ctx.shadowBlur = 18 + morphPulse * 14;
     ctx.stroke();
 
-    // Inner core accent
     ctx.shadowBlur = 0;
     ctx.beginPath();
     traceShapePath(ctx, playerShape, pObj.x, pObj.y, r * 0.48);
@@ -603,13 +952,25 @@
     }
   }
 
-  // Main update & render loop
+  // Main loop
   let lastTime = performance.now();
 
   function update(dt) {
+    // Handle Hexagon slow-motion timer
+    if (hexSlowTimer > 0) {
+      hexSlowTimer = Math.max(0, hexSlowTimer - dt);
+      if (hexSlowTimer === 0) {
+        slowmoVignette.classList.add('hidden');
+      }
+      if (state === 'playing') {
+        speedEl.textContent = `${getEffectiveSpeedMultiplier().toFixed(1)}x`;
+        speedEl.classList.toggle('slowmo-text', hexSlowTimer > 0);
+      }
+    }
+
     const worldSpeed = state === 'playing' ? getWorldSpeed() : 2.0;
     trackScroll += worldSpeed * dt;
-    playerBounce += dt * 5.2;
+    playerBounce += dt * 5.2 * getSlowMoScale();
 
     if (morphPulse > 0) morphPulse = Math.max(0, morphPulse - dt * 6);
     if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
@@ -619,6 +980,10 @@
     }
 
     if (state === 'playing') {
+      const targetX = laneCenterX(playerLane, activeLaneCount);
+      const lerpFactor = 1 - Math.exp(-22 * dt);
+      playerX += (targetX - playerX) * lerpFactor;
+
       for (const w of walls) {
         const prevZ = w.z;
         w.z -= worldSpeed * dt;
@@ -626,41 +991,79 @@
         if (!w.passed && prevZ >= PLAYER_Z && w.z <= PLAYER_Z) {
           w.passed = true;
 
-          if (playerShape === w.shape) {
+          let matched = false;
+          let failReason = '';
+
+          if (currentMode === 'v2') {
+            const laneIdx = Math.min(w.laneCount - 1, Math.max(0, playerLane));
+            const holeShape = w.holes[laneIdx];
+            matched = holeShape === playerShape;
+            if (!matched) {
+              failReason = `Your ${SHAPES[playerShape].label} hit the ${SHAPES[holeShape].label} hole.`;
+            }
+          } else if (currentMode === 'v3') {
+            const wrongLane = playerLane !== w.lane;
+            const wrongShape = playerShape !== w.shape;
+            matched = !wrongLane && !wrongShape;
+            if (!matched) {
+              if (wrongLane && wrongShape) {
+                failReason = `Missed the hole and needed ${SHAPES[w.shape].label}.`;
+              } else if (wrongLane) {
+                failReason = 'Steered into the solid wall instead of the hole.';
+              } else {
+                failReason = `Right lane, but ${SHAPES[playerShape].label} didn't fit ${SHAPES[w.shape].label}.`;
+              }
+            }
+          } else {
+            // v4
+            matched = playerShape === w.shape;
+            if (!matched) {
+              failReason = `Your ${SHAPES[playerShape].label} didn't fit the ${SHAPES[w.shape].label} wall.`;
+            }
+          }
+
+          if (matched) {
             score += 1;
             if (score > best) {
               best = score;
-              localStorage.setItem(BEST_KEY, String(best));
+              saveBest(currentMode, best);
             }
             sfxPass(score);
 
-            const p = project(0, 0.42, PLAYER_Z);
+            const p = project(playerX, 0.38, PLAYER_Z);
             addParticles(p.x, p.y, SHAPES[playerShape].color, 18, 240);
-            addFloatText('FIT!', SHAPES[playerShape].color, p.x, p.y - 40);
+            addFloatText('FIT!', SHAPES[playerShape].color, p.x, p.y - 38);
 
             if (score > HEX_UNLOCK_AFTER && !hexUnlocked) {
               unlockHexagon();
+            } else if (currentMode === 'v2') {
+              wallsUntilShift -= 1;
+              if (wallsUntilShift <= 0) {
+                const forceHex = hexUnlocked && score === HEX_UNLOCK_AFTER + 2;
+                pickNextPlayerShapeV2(forceHex);
+                wallsUntilShift = 3;
+                sfxShift();
+                showBanner('SHAPE SHIFT', SHAPES[playerShape].label, SHAPES[playerShape].color, 1.3);
+              }
             }
 
             updateHUD();
           } else {
             w.hit = true;
-            endGame(w);
+            endGame(failReason);
             return;
           }
         }
       }
 
-      // Despawn walls behind camera & spawn new ones at horizon
       walls = walls.filter((w) => w.z > 0.65);
-
+      const spacing = meta().wallSpacing;
       const farthestZ = walls.reduce((max, w) => Math.max(max, w.z), 0);
-      if (farthestZ < SPAWN_Z - WALL_SPACING) {
-        walls.push(createWall(farthestZ + WALL_SPACING));
+      if (farthestZ < SPAWN_Z - spacing) {
+        walls.push(createWall(farthestZ + spacing));
       }
     }
 
-    // Update particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
@@ -670,7 +1073,6 @@
       if (p.life <= 0) particles.splice(i, 1);
     }
 
-    // Update float texts
     for (let i = floatTexts.length - 1; i >= 0; i--) {
       const ft = floatTexts[i];
       ft.y += ft.vy * dt;
@@ -690,16 +1092,12 @@
     drawBackgroundAndTrack();
 
     const sorted = walls.slice().sort((a, b) => b.z - a.z);
-
-    // 1. Walls ahead of player
     for (const w of sorted) {
       if (w.z > PLAYER_Z) drawWall(w);
     }
 
-    // 2. Player object
     drawPlayerObject();
 
-    // 3. Walls that just passed in front of player
     for (const w of sorted) {
       if (w.z <= PLAYER_Z) drawWall(w);
     }
@@ -719,6 +1117,13 @@
   }
 
   // Event listeners
+  modeCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      selectMode(card.dataset.mode);
+    });
+  });
+
+  modesBtn.addEventListener('click', openModeMenu);
   startBtn.addEventListener('click', startGame);
 
   muteBtn.addEventListener('click', () => {
@@ -726,11 +1131,44 @@
     muteBtn.textContent = muted ? '🔇' : '🔊';
   });
 
-  // Shape morph buttons
+  // Lane buttons (v2)
+  laneButtons.forEach((btn) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (state !== 'playing' || currentMode !== 'v2') return;
+      const lane = Number(btn.dataset.lane);
+      if (lane === 3 && !hexUnlocked) return;
+      setPlayerLane(lane);
+    });
+  });
+
+  // Steer buttons (v3)
+  steerLeftBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (state !== 'playing' || currentMode !== 'v3') return;
+    setPlayerLane(playerLane - 1);
+  });
+
+  steerRightBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (state !== 'playing' || currentMode !== 'v3') return;
+    setPlayerLane(playerLane + 1);
+  });
+
+  // Direct lane click/tap on canvas (v2 & v3)
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state !== 'playing' || !meta().clickableCanvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width;
+    const targetLane = Math.min(activeLaneCount - 1, Math.max(0, Math.floor(relX * activeLaneCount)));
+    setPlayerLane(targetLane);
+  });
+
+  // Shape morph buttons (v3 & v4)
   shapeButtons.forEach((btn) => {
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (state !== 'playing') return;
+      if (state !== 'playing' || currentMode === 'v2') return;
       setPlayerShape(btn.dataset.shape);
     });
   });
@@ -748,12 +1186,48 @@
     if (state !== 'playing') return;
 
     const key = e.key.toLowerCase();
-    const shapeMap = {
-      '1': 'circle', 'a': 'circle',
-      '2': 'triangle', 's': 'triangle',
-      '3': 'square', 'd': 'square',
-      '4': 'hexagon', 'f': 'hexagon',
-    };
+
+    if (currentMode === 'v2') {
+      const directLane = { '1': 0, 'a': 0, '2': 1, 's': 1, '3': 2, 'd': 2, '4': 3, 'f': 3 };
+      if (key in directLane) {
+        const target = directLane[key];
+        if (target < activeLaneCount) {
+          const btn = laneButtons[target];
+          btn.classList.add('pressed');
+          setTimeout(() => btn.classList.remove('pressed'), 100);
+          setPlayerLane(target);
+        }
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setPlayerLane(playerLane - 1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setPlayerLane(playerLane + 1);
+      }
+      return;
+    }
+
+    if (currentMode === 'v3') {
+      if (e.key === 'ArrowLeft' || key === 'a') {
+        e.preventDefault();
+        steerLeftBtn.classList.add('pressed');
+        setTimeout(() => steerLeftBtn.classList.remove('pressed'), 100);
+        setPlayerLane(playerLane - 1);
+        return;
+      }
+      if (e.key === 'ArrowRight' || key === 'd') {
+        e.preventDefault();
+        steerRightBtn.classList.add('pressed');
+        setTimeout(() => steerRightBtn.classList.remove('pressed'), 100);
+        setPlayerLane(playerLane + 1);
+        return;
+      }
+    }
+
+    // Shape morph keys (v3 uses 1-4; v4 uses 1-4 or A/S/D/F)
+    const shapeMap = currentMode === 'v4'
+      ? { '1': 'circle', 'a': 'circle', '2': 'triangle', 's': 'triangle', '3': 'square', 'd': 'square', '4': 'hexagon', 'f': 'hexagon' }
+      : { '1': 'circle', '2': 'triangle', '3': 'square', '4': 'hexagon' };
 
     if (key in shapeMap) {
       const targetShape = shapeMap[key];
@@ -766,6 +1240,8 @@
     }
   });
 
-  updateHUD();
+  // Init
+  refreshModeCardBests();
+  selectMode('v4');
   requestAnimationFrame(loop);
 })();
