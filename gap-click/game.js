@@ -19,12 +19,23 @@
   const slowmoVignette = document.getElementById('slowmo-vignette');
   const feverVignette = document.getElementById('fever-vignette');
   const shadowVignette = document.getElementById('shadow-vignette');
+  const boostVignette = document.getElementById('boost-vignette');
   const phasePill = document.getElementById('phase-pill');
+  const modPill = document.getElementById('mod-pill');
   const wavePill = document.getElementById('wave-pill');
   const streakPill = document.getElementById('streak-pill');
   const shieldPill = document.getElementById('shield-pill');
+  const ghostPill = document.getElementById('ghost-pill');
+  const magnetPill = document.getElementById('magnet-pill');
   const focusBtn = document.getElementById('focus-btn');
   const focusFill = document.getElementById('focus-fill');
+  const burstBtn = document.getElementById('burst-btn');
+  const boostBtn = document.getElementById('boost-btn');
+  const runOptions = document.getElementById('run-options');
+  const runOptionsHelp = document.getElementById('run-options-help');
+  const missionsStrip = document.getElementById('missions-strip');
+  const missionsDoneCount = document.getElementById('missions-done-count');
+  const missionsList = document.getElementById('missions-list');
   const countdownOverlay = document.getElementById('countdown-overlay');
   const countdownNum = document.getElementById('countdown-num');
   const overlay = document.getElementById('overlay');
@@ -57,6 +68,8 @@
   const modeCards = Array.from(document.querySelectorAll('.mode-card'));
   const laneButtons = Array.from(document.querySelectorAll('.lane-btn'));
   const shapeButtons = Array.from(document.querySelectorAll('.shape-btn'));
+  const actSelectButtons = Array.from(document.querySelectorAll('[data-start-act]'));
+  const modToggleButtons = Array.from(document.querySelectorAll('[data-mod]'));
 
   // Canvas & Elevated 3D Camera constants
   const DESKTOP_W = 760;
@@ -126,9 +139,15 @@
   const FOCUS_SLOW_FACTOR = 0.42;
   const FOCUS_MIN_ACTIVATE = 35;
   const FOCUS_DRAIN_PER_SEC = 36;
+  const BOOST_SPEED_FACTOR = 1.72;
   const SHIELD_STREAK_STEP = 20;
   const FEVER_STREAK_REQ = 10;
+  const OVERDRIVE_STREAK_REQ = 25;
+  const HYPER_STREAK_REQ = 45;
   const CLUTCH_WINDOW_SEC = 0.36;
+  const GRACE_WINDOW_SEC = 0.068;
+  const TUNNEL_DEPTH = 2.5;
+  const MAGNET_DURATION = 10;
 
   const MODE_META = {
     v2: {
@@ -193,17 +212,170 @@
     },
   };
 
+  // Seeded PRNG (mulberry32) for Daily Runs & reproducible seeds
+  let rng = Math.random;
+
+  function hashString(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function getTodayKey() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function setRunSeed(seedStr) {
+    rng = seedStr ? mulberry32(hashString(seedStr)) : Math.random;
+  }
+
   // Persistence helpers
-  function bestKey(mode) {
-    return `oldbit_gap_click_best_${mode}`;
+  function bestKey(mode, isDaily = false) {
+    return isDaily
+      ? `oldbit_gap_click_daily_${getTodayKey()}_${mode}`
+      : `oldbit_gap_click_best_${mode}`;
   }
 
-  function loadBest(mode) {
-    return Number(localStorage.getItem(bestKey(mode)) || 0);
+  function loadBest(mode, isDaily = false) {
+    return Number(localStorage.getItem(bestKey(mode, isDaily)) || 0);
   }
 
-  function saveBest(mode, val) {
-    localStorage.setItem(bestKey(mode), String(val));
+  function saveBest(mode, val, isDaily = false) {
+    localStorage.setItem(bestKey(mode, isDaily), String(val));
+  }
+
+  const MEDAL_ORDER = ['bronze', 'silver', 'gold', 'platinum'];
+  const MEDAL_LABELS = { bronze: '● BRZ', silver: '● SLV', gold: '★ GLD', platinum: '◆ PLT' };
+
+  function loadBestMedal(mode) {
+    return localStorage.getItem(`oldbit_gap_click_medal_${mode}`) || '';
+  }
+
+  function saveBestMedal(mode, cls) {
+    if (!cls) return;
+    const prev = loadBestMedal(mode);
+    if (MEDAL_ORDER.indexOf(cls) > MEDAL_ORDER.indexOf(prev)) {
+      localStorage.setItem(`oldbit_gap_click_medal_${mode}`, cls);
+    }
+  }
+
+  function loadMaxAct(mode) {
+    return Math.max(1, Math.min(5, Number(localStorage.getItem(`oldbit_gap_click_maxact_${mode}`) || 1)));
+  }
+
+  function saveMaxAct(mode, act) {
+    const clamped = Math.max(1, Math.min(5, act));
+    if (clamped > loadMaxAct(mode)) {
+      localStorage.setItem(`oldbit_gap_click_maxact_${mode}`, String(clamped));
+    }
+  }
+
+  // Run Missions system
+  const MISSIONS_KEY = 'oldbit_gap_click_missions_v1';
+  const MISSION_POOL = [
+    { id: 'clutch4', label: 'Get 4 Clutch fits', event: 'clutch', target: 4 },
+    { id: 'boost8', label: 'Pass 8 walls Boosting', event: 'boost_pass', target: 8 },
+    { id: 'pickup4', label: 'Grab 4 Orbs / Rings', event: 'pickup', target: 4 },
+    { id: 'tunnel2', label: 'Clear 2 Tunnels', event: 'tunnel', target: 2 },
+    { id: 'burst1', label: 'Use Focus Burst', event: 'focus_burst', target: 1 },
+    { id: 'fever1', label: 'Reach 2x Fever', event: 'fever2', target: 1 },
+    { id: 'overdrive1', label: 'Reach 3x Overdrive', event: 'fever3', target: 1 },
+    { id: 'anti3', label: 'Clear 3 Anti-Walls', event: 'anti_wall', target: 3 },
+    { id: 'finale1', label: 'Clear an Act Finale', event: 'finale', target: 1 },
+    { id: 'walls30', label: 'Clear 30 walls in 1 run', event: 'wall_run', target: 30 },
+  ];
+
+  function loadMissionState() {
+    try {
+      const raw = localStorage.getItem(MISSIONS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.active) && parsed.active.length === 3) return parsed;
+      }
+    } catch (_) {}
+    return {
+      completedCount: 0,
+      active: MISSION_POOL.slice(0, 3).map((m) => ({ id: m.id, progress: 0, done: false })),
+    };
+  }
+
+  let missionState = loadMissionState();
+
+  function saveMissionState() {
+    try {
+      localStorage.setItem(MISSIONS_KEY, JSON.stringify(missionState));
+    } catch (_) {}
+  }
+
+  function refillCompletedMissions() {
+    const usedIds = new Set(missionState.active.filter((m) => !m.done).map((m) => m.id));
+    let changed = false;
+    missionState.active = missionState.active.map((slot) => {
+      if (!slot.done) return slot;
+      changed = true;
+      const candidates = MISSION_POOL.filter((m) => !usedIds.has(m.id));
+      const next = candidates.length
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : MISSION_POOL[Math.floor(Math.random() * MISSION_POOL.length)];
+      usedIds.add(next.id);
+      return { id: next.id, progress: 0, done: false };
+    });
+    if (changed) saveMissionState();
+  }
+
+  function renderMissionsUI() {
+    if (!missionsList) return;
+    missionsDoneCount.textContent = `${missionState.completedCount} DONE`;
+    missionsList.innerHTML = missionState.active
+      .map((slot) => {
+        const def = MISSION_POOL.find((m) => m.id === slot.id) || MISSION_POOL[0];
+        const progText = slot.done ? '✓' : `${Math.min(slot.progress, def.target)}/${def.target}`;
+        return `<div class="mission-item${slot.done ? ' done' : ''}"><span>${def.label}</span><span class="mission-prog">${progText}</span></div>`;
+      })
+      .join('');
+  }
+
+  function recordMissionEvent(eventType, amount = 1) {
+    if (state !== 'playing') return;
+    let anyDone = false;
+    for (const slot of missionState.active) {
+      if (slot.done) continue;
+      const def = MISSION_POOL.find((m) => m.id === slot.id);
+      if (!def || def.event !== eventType) continue;
+      if (eventType === 'wall_run') {
+        slot.progress = Math.max(slot.progress, amount);
+      } else {
+        slot.progress += amount;
+      }
+      if (slot.progress >= def.target) {
+        slot.progress = def.target;
+        slot.done = true;
+        missionState.completedCount += 1;
+        anyDone = true;
+        showBanner('MISSION COMPLETE!', def.label.toUpperCase(), '#4ade80', 2.0);
+        sfxShieldGain();
+      }
+    }
+    if (anyDone) {
+      saveMissionState();
+    }
   }
 
   const SEEN_MILESTONES_KEY = 'oldbit_gap_click_seen_milestones';
@@ -233,7 +405,13 @@
   function refreshModeCardBests() {
     for (const m of ['v2', 'v3', 'v4']) {
       const el = document.querySelector(`[data-mode-best="${m}"]`);
-      if (el) el.textContent = loadBest(m);
+      if (el) el.textContent = loadBest(m, mods.daily);
+      const medalEl = document.querySelector(`[data-mode-medal="${m}"]`);
+      if (medalEl) {
+        const med = loadBestMedal(m);
+        medalEl.textContent = med ? MEDAL_LABELS[med] : '';
+        medalEl.className = med ? `mode-medal ${med}` : 'mode-medal';
+      }
     }
   }
 
@@ -349,6 +527,24 @@
     playTone(880, 0.28, 'triangle', 0.11, null, 0.39);
   }
 
+  function sfxFocusBurst() {
+    playTone(220, 0.22, 'sawtooth', 0.11, 880, 0);
+    playTone(660, 0.26, 'triangle', 0.09, 1320, 0.05);
+    playTone(110, 0.3, 'square', 0.08, 45, 0.02);
+  }
+
+  function sfxPhaseSave() {
+    playTone(520, 0.16, 'sine', 0.085, 920, 0);
+    playTone(780, 0.2, 'triangle', 0.075, 1180, 0.05);
+  }
+
+  function sfxFinaleClear() {
+    playTone(523.25, 0.1, 'triangle', 0.09, null, 0);
+    playTone(659.25, 0.1, 'triangle', 0.09, null, 0.08);
+    playTone(783.99, 0.12, 'triangle', 0.1, null, 0.16);
+    playTone(1046.5, 0.24, 'sine', 0.1, null, 0.24);
+  }
+
   const BASS_PATTERN = [110, 110, 130.81, 110, 146.83, 130.81, 98, 110];
   const LEAD_PATTERN = [220, 0, 261.63, 329.63, 293.66, 0, 261.63, 196.0, 220, 0, 329.63, 392.0, 329.63, 293.66, 261.63, 0];
   const FEVER_ARP = [440, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25];
@@ -446,9 +642,12 @@
 
   // Game State
   let currentMode = 'v4'; // 'v2' | 'v3' | 'v4'
+  let startAct = 1; // 1..5
+  const mods = { daily: false, turbo: false, shadow: false, ironman: false };
   let state = 'idle'; // 'idle' | 'playing' | 'paused' | 'countdown' | 'gameover'
   let score = 0;
   let wallsCleared = 0;
+  let wallsSpawned = 0;
   let best = loadBest(currentMode);
   let bestAtRunStart = best;
   let streak = 0;
@@ -462,14 +661,22 @@
   let focusUnlocked = false;
   let focusCharge = 0; // 0..100
   let focusActive = false;
+  let boostHeld = false;
   let hasShield = false;
   let shieldProgress = 0; // clean walls toward next shield
+  let shieldShards = 0;
+  let phaseCharges = 0;
+  let phaseAuraTimer = 0;
+  let magnetTimer = 0;
   let feverActive = false;
+  let feverTier = 1; // 1 | 2 | 3 | 4
   let autoSlowTimer = 0;
   let countdownTimer = 0;
   let lastCountdownInt = 0;
   let currentAct = 1;
   let announcedActs = new Set();
+  let finaleStreak = 0;
+  let activeTunnel = null;
 
   // Wave & Mutator State
   let waveType = 'normal'; // 'normal' | 'burst' | 'shift' | 'morph' | 'shadow' | 'shadow_burst'
@@ -526,10 +733,29 @@
   function shuffle(arr) {
     const a = arr.slice();
     for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = Math.floor(rng() * (i + 1));
       [a[i], a[j]] = [a[j], a[i]];
     }
     return a;
+  }
+
+  function getModScoreBonus() {
+    let bonus = 1;
+    if (mods.turbo) bonus += 0.5;
+    if (mods.shadow) bonus += 0.5;
+    if (mods.ironman) bonus += 0.5;
+    return bonus;
+  }
+
+  function isRankedRun() {
+    return startAct === 1;
+  }
+
+  function getStreakTier(st) {
+    if (st >= HYPER_STREAK_REQ) return 4;
+    if (st >= OVERDRIVE_STREAK_REQ) return 3;
+    if (st >= FEVER_STREAK_REQ) return 2;
+    return 1;
   }
 
   function getAvailableShapes() {
@@ -549,7 +775,8 @@
 
   function getBaseSpeedMultiplier() {
     // Stretched smoothly across 100 walls (caps at 3.6x around wall 85)
-    return 1 + Math.min(2.6, wallsCleared * 0.031);
+    const turboOffset = mods.turbo ? 0.8 : 0;
+    return 1 + turboOffset + Math.min(2.6, wallsCleared * 0.031);
   }
 
   function getAutoSlowScale() {
@@ -565,8 +792,13 @@
     return Math.min(autoScale, manualScale);
   }
 
+  function getBoostScale() {
+    if (state !== 'playing' || !boostHeld || focusActive || autoSlowTimer > 0) return 1;
+    return BOOST_SPEED_FACTOR;
+  }
+
   function getEffectiveSpeedMultiplier() {
-    return getBaseSpeedMultiplier() * getSlowMoScale();
+    return getBaseSpeedMultiplier() * getSlowMoScale() * getBoostScale();
   }
 
   function getWorldSpeed() {
@@ -577,11 +809,11 @@
     if (act < 3) return { type: 'normal', count: 0 };
 
     const pool = [];
-    if (act >= 3) pool.push('burst');
+    if (act >= 3) pool.push('burst', 'tunnel');
     if (act >= 4) {
-      if (currentMode === 'v2') pool.push('shift');
-      else if (currentMode === 'v4') pool.push('morph');
-      else pool.push('shift', 'morph');
+      if (currentMode === 'v2') pool.push('shift', 'anti');
+      else if (currentMode === 'v4') pool.push('morph', 'anti');
+      else pool.push('shift', 'morph', 'anti');
     }
     if (act >= 5) pool.push('shadow');
     if (act >= 6) pool.push('shadow_burst');
@@ -590,8 +822,10 @@
     waveHistoryIdx += 1;
 
     if (picked === 'burst') return { type: 'burst', count: 4 };
+    if (picked === 'tunnel') return { type: 'tunnel', count: 3 };
     if (picked === 'shift') return { type: 'shift', count: 5 };
     if (picked === 'morph') return { type: 'morph', count: 5 };
+    if (picked === 'anti') return { type: 'anti', count: 4 };
     if (picked === 'shadow') return { type: 'shadow', count: 5 };
     if (picked === 'shadow_burst') return { type: 'shadow_burst', count: 4 };
     return { type: 'normal', count: 0 };
@@ -599,8 +833,10 @@
 
   function getWaveLabel(type) {
     if (type === 'burst') return '⚡ BURST WAVE';
+    if (type === 'tunnel') return 'Tunnel • HOLD SHAPE';
     if (type === 'shift') return '⇄ SHIFT WAVE';
     if (type === 'morph') return '◈ MORPH WAVE';
+    if (type === 'anti') return '≠ ANTI-WALL WAVE';
     if (type === 'shadow') return '◐ SHADOW WAVE';
     if (type === 'shadow_burst') return '◐⚡ SHADOW BURST';
     return '';
@@ -639,19 +875,27 @@
   function createWall(zPos, opts = {}) {
     const forceShape = opts.forceShape || null;
     const wave = opts.wave || 'normal';
-    const isShadow = wave === 'shadow' || wave === 'shadow_burst';
+    const isFinale = Boolean(opts.isFinale);
+    const finaleIndex = opts.finaleIndex || 0;
+    const isShadow = mods.shadow || wave === 'shadow' || wave === 'shadow_burst';
+    const isTunnel = wave === 'tunnel' && !isFinale;
+    const isAnti = wave === 'anti' && !isFinale;
     const allowWildcard =
       state === 'playing' &&
+      !isFinale &&
+      !isTunnel &&
+      !isAnti &&
       wallsCleared >= ACT_THRESHOLDS.EXPANSION &&
       wave === 'normal' &&
       !forceShape &&
-      Math.random() < (currentMode === 'v4' ? 0.1 : 0.06);
+      rng() < (currentMode === 'v4' ? 0.1 : 0.08);
 
     if (currentMode === 'v2') {
       const pool = activeLaneCount === 4
         ? ['circle', 'triangle', 'square', 'hexagon']
         : ['circle', 'triangle', 'square'];
       const holes = shuffle(pool);
+      const hazardLane = allowWildcard ? Math.floor(rng() * activeLaneCount) : -1;
       const wall = {
         z: zPos,
         laneCount: activeLaneCount,
@@ -659,11 +903,20 @@
         passed: false,
         hit: false,
         wildcard: allowWildcard,
+        hazardLane,
         shadow: isShadow,
+        tunnel: isTunnel,
+        tunnelDepth: isTunnel ? TUNNEL_DEPTH : 0,
+        tunnelEntered: false,
+        tunnelCleared: false,
+        anti: isAnti,
+        finale: isFinale,
+        finaleIndex,
+        graceTimer: 0,
         mutator: null,
       };
       if (wave === 'shift' && !allowWildcard && activeLaneCount >= 3) {
-        const swapA = Math.floor(Math.random() * (activeLaneCount - 1));
+        const swapA = Math.floor(rng() * (activeLaneCount - 1));
         wall.mutator = 'shift';
         wall.swapA = swapA;
         wall.swapB = swapA + 1;
@@ -674,22 +927,22 @@
     }
 
     const pool = getAvailableShapes();
-    let shape = forceShape || pool[Math.floor(Math.random() * pool.length)];
-    if (!forceShape && pool.length > 1 && shape === lastWallShape && Math.random() < 0.68) {
+    let shape = forceShape || pool[Math.floor(rng() * pool.length)];
+    if (!forceShape && pool.length > 1 && shape === lastWallShape && rng() < 0.68) {
       const others = pool.filter((s) => s !== lastWallShape);
-      shape = others[Math.floor(Math.random() * others.length)];
+      shape = others[Math.floor(rng() * others.length)];
     }
     lastWallShape = shape;
 
     if (currentMode === 'v3') {
-      let lane = Math.floor(Math.random() * 3);
+      let lane = Math.floor(rng() * 3);
       if (opts.tightPair && lastWallLane >= 0) {
         // Keep tight burst pairs at most 1 lane apart so Dual Shift stays fair
         const nearby = [0, 1, 2].filter((l) => Math.abs(l - lastWallLane) <= 1);
-        lane = nearby[Math.floor(Math.random() * nearby.length)];
-      } else if (lane === lastWallLane && Math.random() < 0.6) {
+        lane = nearby[Math.floor(rng() * nearby.length)];
+      } else if (lane === lastWallLane && rng() < 0.6) {
         const others = [0, 1, 2].filter((l) => l !== lastWallLane);
-        lane = others[Math.floor(Math.random() * others.length)];
+        lane = others[Math.floor(rng() * others.length)];
       }
       lastWallLane = lane;
 
@@ -703,7 +956,16 @@
         passed: false,
         hit: false,
         wildcard: allowWildcard,
+        hazardLane: -1,
         shadow: isShadow,
+        tunnel: isTunnel,
+        tunnelDepth: isTunnel ? TUNNEL_DEPTH : 0,
+        tunnelEntered: false,
+        tunnelCleared: false,
+        anti: isAnti,
+        finale: isFinale,
+        finaleIndex,
+        graceTimer: 0,
         mutator: null,
       };
 
@@ -711,7 +973,7 @@
         const dirs = [];
         if (lane > 0) dirs.push(-1);
         if (lane < 2) dirs.push(1);
-        const dir = dirs[Math.floor(Math.random() * dirs.length)];
+        const dir = dirs[Math.floor(rng() * dirs.length)];
         wall.mutator = 'shift';
         wall.targetLane = lane + dir;
         wall.shiftDir = dir;
@@ -720,7 +982,7 @@
       } else if (wave === 'morph' && !allowWildcard && pool.length > 1) {
         const others = pool.filter((s) => s !== shape);
         wall.mutator = 'morph';
-        wall.targetShape = others[Math.floor(Math.random() * others.length)];
+        wall.targetShape = others[Math.floor(rng() * others.length)];
         wall.morphed = false;
         lastWallShape = wall.targetShape;
       }
@@ -737,14 +999,23 @@
       passed: false,
       hit: false,
       wildcard: allowWildcard,
+      hazardLane: -1,
       shadow: isShadow,
+      tunnel: isTunnel,
+      tunnelDepth: isTunnel ? TUNNEL_DEPTH : 0,
+      tunnelEntered: false,
+      tunnelCleared: false,
+      anti: isAnti,
+      finale: isFinale,
+      finaleIndex,
+      graceTimer: 0,
       mutator: null,
     };
 
     if (wave === 'morph' && !allowWildcard && pool.length > 1) {
       const others = pool.filter((s) => s !== shape);
       wall.mutator = 'morph';
-      wall.targetShape = others[Math.floor(Math.random() * others.length)];
+      wall.targetShape = others[Math.floor(rng() * others.length)];
       wall.morphed = false;
       lastWallShape = wall.targetShape;
     }
@@ -752,43 +1023,80 @@
     return wall;
   }
 
+  function rollPickupKind() {
+    const r = rng();
+    if (r < 0.52) return 'score';
+    if (r < 0.68) return mods.ironman ? 'score' : 'phase';
+    if (r < 0.84) return 'magnet';
+    return mods.ironman ? 'score' : 'shard';
+  }
+
   function maybeSpawnOrbBetween(prevZ, nextZ, nextWall) {
     if (state !== 'playing') return;
-    if (currentMode === 'v4') return;
     if (wallsCleared < ACT_THRESHOLDS.EXPANSION) return;
-    if (nextZ - prevZ < meta().wallSpacing * 0.85) return;
-    if (Math.random() > 0.34) return;
+    if (nextWall && nextWall.tunnel) return;
+    if (nextZ - prevZ < meta().wallSpacing * 0.82) return;
+    if (rng() > (currentMode === 'v4' ? 0.38 : 0.36)) return;
+
+    if (currentMode === 'v4') {
+      // Morph Run Pulse Ring: match a bonus shape mid-gap for score + Focus (or power-up)
+      const pool = getAvailableShapes();
+      const diff = pool.filter((s) => !nextWall || s !== nextWall.shape);
+      const ringShape = diff.length ? diff[Math.floor(rng() * diff.length)] : pool[0];
+      const kind = rng() < 0.32 ? rollPickupKind() : 'pulse';
+      orbs.push({
+        z: (prevZ + nextZ) * 0.5,
+        lane: 0,
+        laneCount: 1,
+        kind: kind === 'score' ? 'pulse' : kind,
+        shape: ringShape,
+        collected: false,
+        bobPhase: rng() * Math.PI * 2,
+      });
+      return;
+    }
 
     const lanes = activeLaneCount;
-    let lane = Math.floor(Math.random() * lanes);
+    let lane = Math.floor(rng() * lanes);
     // Prefer an off-lane relative to the next wall's matching lane to create risk-reward
     if (currentMode === 'v3' && nextWall && lanes > 1) {
       const offLanes = [];
       for (let i = 0; i < lanes; i++) {
         if (i !== nextWall.lane) offLanes.push(i);
       }
-      if (offLanes.length) lane = offLanes[Math.floor(Math.random() * offLanes.length)];
+      if (offLanes.length) lane = offLanes[Math.floor(rng() * offLanes.length)];
     }
 
     orbs.push({
       z: (prevZ + nextZ) * 0.5,
       lane,
       laneCount: lanes,
+      kind: rollPickupKind(),
+      shape: null,
       collected: false,
-      bobPhase: Math.random() * Math.PI * 2,
+      bobPhase: rng() * Math.PI * 2,
     });
   }
 
   function spawnNextWall() {
     const baseSpacing = meta().wallSpacing;
-    const farthestZ = walls.reduce((max, w) => Math.max(max, w.z), 0);
+    const farthestZ = walls.reduce((max, w) => Math.max(max, w.z + (w.tunnelDepth || 0)), 0);
     if (farthestZ >= SPAWN_Z - baseSpacing * 0.6) return;
 
-    const wType = advanceWaveState();
+    wallsSpawned += 1;
+    // Check if this wall is part of a 3-wall Act Finale (walls 18-20, 38-40, 58-60, 78-80)
+    const mod20 = wallsSpawned % 20;
+    const isFinale = state === 'playing' && wallsSpawned <= 80 && (mod20 === 18 || mod20 === 19 || mod20 === 0);
+    const finaleIndex = isFinale ? (mod20 === 18 ? 1 : mod20 === 19 ? 2 : 3) : 0;
+
+    const wType = isFinale ? 'normal' : advanceWaveState();
     let spacing = baseSpacing;
     let tightPair = false;
 
-    if (wType === 'burst' || wType === 'shadow_burst') {
+    if (isFinale) {
+      spacing = baseSpacing * (finaleIndex === 1 ? 1.05 : 0.78);
+      tightPair = finaleIndex > 1;
+    } else if (wType === 'burst' || wType === 'shadow_burst') {
       if (burstStep % 2 === 1) {
         spacing = baseSpacing * 0.64;
         tightPair = true;
@@ -796,13 +1104,15 @@
         spacing = baseSpacing * 1.24;
       }
       burstStep += 1;
-    } else if (wType === 'shift' || wType === 'morph') {
+    } else if (wType === 'tunnel') {
+      spacing = baseSpacing * 1.18;
+    } else if (wType === 'shift' || wType === 'morph' || wType === 'anti') {
       // Slight extra breathing room for mutated walls in Dual Shift
       spacing = currentMode === 'v3' ? baseSpacing * 1.12 : baseSpacing * 1.04;
     }
 
     const nextZ = farthestZ + spacing;
-    const newWall = createWall(nextZ, { wave: wType, tightPair });
+    const newWall = createWall(nextZ, { wave: wType, tightPair, isFinale, finaleIndex });
     walls.push(newWall);
     maybeSpawnOrbBetween(farthestZ, nextZ, newWall);
   }
@@ -837,7 +1147,67 @@
       ? ['circle', 'triangle', 'square', 'hexagon']
       : ['circle', 'triangle', 'square']
     ).filter((s) => s !== excludeShape);
-    return pool[Math.floor(Math.random() * pool.length)];
+    return pool[Math.floor(rng() * pool.length)];
+  }
+
+  const ACT_DESCRIPTIONS = {
+    1: '<strong>ACT 1 (Ranked):</strong> Start from Wall 1 with 3 shapes. Saves to your Best score &amp; medals.',
+    2: '<strong>ACT 2 (Practice):</strong> Jump straight to Wall 21 (Hexagon, Wildcards, Orbs &amp; Pulse Rings). Unranked.',
+    3: '<strong>ACT 3 (Practice):</strong> Jump straight to Wall 41 (Focus Slow-Mo, Burst &amp; Tunnel waves). Unranked.',
+    4: '<strong>ACT 4 (Practice):</strong> Jump straight to Wall 61 (Shift, Morph &amp; Anti-Wall mutations). Unranked.',
+    5: '<strong>ACT 5 (Practice):</strong> Jump straight to Wall 81 (Monochrome Shadow waves). Unranked.',
+  };
+
+  const MOD_DESCRIPTIONS = {
+    daily: '<strong>DAILY:</strong> Same seeded wall sequence for everyone today, with a separate Daily Best.',
+    turbo: '<strong>TURBO (+50% score):</strong> Start immediately at 1.8x speed.',
+    shadow: '<strong>SHADOW (+50% score):</strong> All walls are monochrome — read shape geometry, not color.',
+    ironman: '<strong>IRONMAN (+50% score):</strong> No Shields or Phase saves — one mistake ends the run.',
+  };
+
+  function getActiveRunSummaryHtml() {
+    const parts = [];
+    if (mods.daily) parts.push('<strong>DAILY</strong> (today’s shared seed)');
+    else if (startAct > 1) parts.push(`<strong>PRACTICE ACT ${startAct}</strong> (unranked)`);
+    else parts.push('<strong>ACT 1</strong> (ranked)');
+
+    const bonusMods = [];
+    if (mods.turbo) bonusMods.push('TURBO 1.8x');
+    if (mods.shadow) bonusMods.push('SHADOW');
+    if (mods.ironman) bonusMods.push('IRONMAN');
+
+    if (bonusMods.length) {
+      const mult = getModScoreBonus().toFixed(1);
+      parts.push(`${bonusMods.join(' + ')} → <strong>${mult}x score</strong>`);
+    } else if (!mods.daily && startAct === 1) {
+      parts.push('Hover any button to see what it does');
+    }
+    return parts.join(' &nbsp;•&nbsp; ');
+  }
+
+  function setRunOptionsHelp(html) {
+    if (runOptionsHelp) runOptionsHelp.innerHTML = html || getActiveRunSummaryHtml();
+  }
+
+  function refreshRunOptionsUI() {
+    const maxAct = loadMaxAct(currentMode);
+    if (startAct > maxAct) startAct = 1;
+    if (mods.daily) startAct = 1;
+
+    actSelectButtons.forEach((btn) => {
+      const actNum = Number(btn.dataset.startAct);
+      const locked = actNum > maxAct || (mods.daily && actNum > 1);
+      btn.classList.toggle('locked-act', locked);
+      btn.classList.toggle('active', !locked && actNum === startAct);
+      btn.setAttribute('aria-disabled', String(locked));
+    });
+
+    modToggleButtons.forEach((btn) => {
+      const key = btn.dataset.mod;
+      btn.classList.toggle('active', Boolean(mods[key]));
+    });
+
+    setRunOptionsHelp();
   }
 
   function initDemoForCurrentMode() {
@@ -875,7 +1245,7 @@
   function selectMode(mode) {
     if (!MODE_META[mode]) return;
     currentMode = mode;
-    best = loadBest(currentMode);
+    best = loadBest(currentMode, mods.daily);
 
     modeCards.forEach((card) => {
       const isSel = card.dataset.mode === mode;
@@ -888,6 +1258,10 @@
     stageWrap.classList.toggle('clickable', meta().clickableCanvas);
     modesBtn.textContent = `${meta().name} (${meta().difficulty})`;
     overlayHint.innerHTML = getModeHint();
+
+    refreshRunOptionsUI();
+    refreshModeCardBests();
+    renderMissionsUI();
 
     if (state !== 'playing' && state !== 'paused' && state !== 'countdown') {
       state = 'idle';
@@ -942,45 +1316,87 @@
       phasePill.textContent = `${actInfo.label} (${wallsCleared})`;
       phasePill.classList.remove('hidden');
 
-      const nearestSpecial = walls.find((w) => !w.passed && (w.shadow || w.mutator));
+      const nearestSpecial = walls.find((w) => !w.passed && (w.finale || w.tunnel || w.anti || w.shadow || w.mutator));
       const activeWaveText = nearestSpecial
-        ? (nearestSpecial.shadow ? '◐ SHADOW WAVE' : (nearestSpecial.mutator === 'shift' ? '⇄ SHIFT WAVE' : '◈ MORPH WAVE'))
+        ? (nearestSpecial.finale
+          ? `★ ACT ${currentAct} FINALE (${nearestSpecial.finaleIndex}/3)`
+          : nearestSpecial.tunnel
+            ? '▬ TUNNEL • HOLD'
+            : nearestSpecial.anti
+              ? '≠ ANTI-WALL'
+              : nearestSpecial.shadow
+                ? '◐ SHADOW WAVE'
+                : (nearestSpecial.mutator === 'shift' ? '⇄ SHIFT WAVE' : '◈ MORPH WAVE'))
         : (waveType !== 'normal' ? getWaveLabel(waveType) : '');
       wavePill.textContent = activeWaveText;
       wavePill.classList.toggle('hidden', !activeWaveText);
 
-      if (feverActive) {
+      // Active run modifiers / practice pill
+      const modTags = [];
+      if (mods.daily) modTags.push('DAILY');
+      if (!isRankedRun()) modTags.push(`PRACTICE A${startAct}`);
+      if (mods.turbo) modTags.push('TURBO');
+      if (mods.shadow) modTags.push('SHADOW');
+      if (mods.ironman) modTags.push('IRONMAN');
+      modPill.textContent = modTags.join(' • ');
+      modPill.classList.toggle('hidden', modTags.length === 0);
+
+      streakPill.classList.remove('fever', 'overdrive', 'hyper');
+      if (feverTier >= 4) {
+        streakPill.textContent = `⚡ HYPER 4x • ${streak}`;
+        streakPill.classList.add('hyper');
+        streakPill.classList.remove('hidden');
+      } else if (feverTier === 3) {
+        streakPill.textContent = `🔥 OVERDRIVE 3x • ${streak}`;
+        streakPill.classList.add('overdrive');
+        streakPill.classList.remove('hidden');
+      } else if (feverTier === 2) {
         streakPill.textContent = `🔥 FEVER 2x • ${streak}`;
         streakPill.classList.add('fever');
         streakPill.classList.remove('hidden');
       } else if (streak >= 3) {
         streakPill.textContent = `STREAK ${streak}`;
-        streakPill.classList.remove('fever');
         streakPill.classList.remove('hidden');
       } else {
         streakPill.classList.add('hidden');
       }
 
-      shieldPill.classList.toggle('hidden', !hasShield);
+      shieldPill.textContent = hasShield ? '🛡 SHIELD' : `🛡 SHARD ${shieldShards}/2`;
+      shieldPill.classList.toggle('hidden', !hasShield && shieldShards === 0);
+
+      ghostPill.textContent = phaseAuraTimer > 0
+        ? `👻 PHASE ${phaseAuraTimer.toFixed(1)}s`
+        : `👻 PHASE ×${phaseCharges}`;
+      ghostPill.classList.toggle('hidden', phaseCharges <= 0 && phaseAuraTimer <= 0);
+
+      magnetPill.textContent = `🧲 MAGNET ${Math.ceil(magnetTimer)}s`;
+      magnetPill.classList.toggle('hidden', magnetTimer <= 0);
     } else {
       phasePill.classList.add('hidden');
+      modPill.classList.add('hidden');
       wavePill.classList.add('hidden');
       streakPill.classList.add('hidden');
       shieldPill.classList.add('hidden');
+      ghostPill.classList.add('hidden');
+      magnetPill.classList.add('hidden');
     }
 
-    // Progressive Focus Bar (Act 3+)
+    // Progressive Focus Bar (Act 3+), Focus Burst (100% Focus), and Boost button
     focusBtn.classList.toggle('hidden', !inRun || !focusUnlocked);
     if (inRun && focusUnlocked) {
       focusFill.style.width = `${Math.round(focusCharge)}%`;
       focusBtn.classList.toggle('ready', focusCharge >= FOCUS_MIN_ACTIVATE && !focusActive);
       focusBtn.classList.toggle('active', focusActive);
     }
+    burstBtn.classList.toggle('hidden', !inRun || !focusUnlocked || focusCharge < 100);
+    boostBtn.classList.toggle('hidden', !inRun);
+    boostBtn.classList.toggle('active', inRun && getBoostScale() > 1);
 
     // Vignettes
     slowmoVignette.classList.toggle('hidden', !inRun || getSlowMoScale() >= 0.95);
     feverVignette.classList.toggle('hidden', !inRun || !feverActive);
-    const hasApproachingShadow = inRun && walls.some((w) => !w.passed && w.shadow && w.z < 18);
+    boostVignette.classList.toggle('hidden', !inRun || getBoostScale() <= 1);
+    const hasApproachingShadow = inRun && (mods.shadow || walls.some((w) => !w.passed && w.shadow && w.z < 18));
     shadowVignette.classList.toggle('hidden', !hasApproachingShadow);
 
     // Controls active/locked state
@@ -1043,6 +1459,7 @@
     const act = getActInfo(wallsCleared).act;
     if (act === currentAct) return;
     currentAct = act;
+    saveMaxAct(currentMode, Math.min(5, act));
 
     if (act === 2 && !hexUnlocked) {
       unlockHexagon();
@@ -1055,7 +1472,7 @@
       triggerMilestone(
         'focus',
         'ACT 3 • TEMPO & FOCUS',
-        isTouchDevice() ? 'FOCUS SLOW-MO UNLOCKED' : 'FOCUS UNLOCKED (SPACE)',
+        isTouchDevice() ? 'FOCUS SLOW-MO UNLOCKED' : 'FOCUS (SPACE) • BURST (Q)',
         '#c084fc',
         2.5,
         0
@@ -1065,7 +1482,7 @@
 
     if (act === 4 && !announcedActs.has(4)) {
       announcedActs.add(4);
-      const label = currentMode === 'v2' ? 'SHIFTING HOLES AHEAD' : currentMode === 'v4' ? 'MORPHING WALLS AHEAD' : 'WALL MUTATIONS AHEAD';
+      const label = currentMode === 'v2' ? 'SHIFT + ANTI-WALLS' : currentMode === 'v4' ? 'MORPH + ANTI-WALLS' : 'WALL MUTATIONS AHEAD';
       triggerMilestone('mutations', 'ACT 4 • MUTATIONS', label, '#f59e0b', 2.4, 0);
       return;
     }
@@ -1090,9 +1507,48 @@
       updateHUD();
     } else if (focusCharge >= FOCUS_MIN_ACTIVATE) {
       focusActive = true;
+      boostHeld = false;
       sfxFocusToggle(true);
       updateHUD();
     }
+  }
+
+  function triggerFocusBurst() {
+    if (state !== 'playing' || !focusUnlocked || focusCharge < 100) return;
+    focusCharge = 0;
+    focusActive = false;
+    phaseAuraTimer = Math.max(phaseAuraTimer, 2.2);
+    sfxFocusBurst();
+    triggerShake(0.28, 10);
+    recordMissionEvent('focus_burst', 1);
+
+    // Shatter the nearest upcoming wall immediately
+    const target = walls
+      .filter((w) => !w.passed && w.z > PLAYER_Z)
+      .sort((a, b) => a.z - b.z)[0];
+
+    if (target) {
+      target.passed = true;
+      target.tunnelCleared = true;
+      target.shattered = true;
+      const pts = Math.round(4 * feverTier * getModScoreBonus());
+      score += pts;
+      wallsCleared += 1;
+      streak += 1;
+      if (streak > bestStreak) bestStreak = streak;
+      if (isRankedRun() && score > best) {
+        best = score;
+        saveBest(currentMode, best, mods.daily);
+      }
+      const p = project(0, meta().wallH * 0.5, target.z);
+      addParticles(p.x, p.y, '#f472b6', 34, 340);
+      addFloatText(`💥 BURST +${pts}`, '#f472b6', p.x, p.y - 24);
+      checkActTransitions();
+    } else {
+      addFloatText('💥 PHASE BURST!', '#f472b6', CX, H * 0.5);
+    }
+    showBanner('FOCUS BURST', 'WALL SHATTERED + PHASE', '#f472b6', 1.4);
+    updateHUD();
   }
 
   function addParticles(x, y, color, count = 18, speed = 220) {
@@ -1156,7 +1612,12 @@
     state = 'idle';
     autoSlowTimer = 0;
     focusActive = false;
+    boostHeld = false;
     feverActive = false;
+    feverTier = 1;
+    activeTunnel = null;
+    setRunSeed(null);
+    refillCompletedMissions();
     countdownOverlay.classList.add('hidden');
     unlockBanner.classList.add('hidden');
     overlayKicker.textContent = 'CHOOSE GAME TYPE';
@@ -1165,12 +1626,16 @@
     overlayScoreBox.classList.add('hidden');
     overlayDesc.classList.add('hidden');
     modeGrid.classList.remove('hidden');
+    runOptions.classList.remove('hidden');
+    missionsStrip.classList.remove('hidden');
     restartBtn.classList.add('hidden');
     chooseTypeBtn.classList.add('hidden');
     startBtn.textContent = 'PLAY';
     overlayHint.innerHTML = getModeHint();
     initDemoForCurrentMode();
+    refreshRunOptionsUI();
     refreshModeCardBests();
+    renderMissionsUI();
     updateHUD();
     overlay.classList.remove('hidden');
   }
@@ -1178,6 +1643,7 @@
   function pauseGame() {
     if (state !== 'playing') return;
     state = 'paused';
+    boostHeld = false;
     overlayKicker.textContent = `PAUSED • ${meta().name}`;
     overlayTitle.textContent = 'PAUSED';
     overlayDesc.textContent = `Act ${currentAct} • ${wallsCleared} walls cleared • Score ${score}`;
@@ -1185,6 +1651,8 @@
     overlayBadges.classList.add('hidden');
     overlayScoreBox.classList.add('hidden');
     modeGrid.classList.add('hidden');
+    runOptions.classList.add('hidden');
+    missionsStrip.classList.add('hidden');
     restartBtn.classList.remove('hidden');
     chooseTypeBtn.classList.remove('hidden');
     startBtn.textContent = 'RESUME';
@@ -1207,27 +1675,41 @@
 
   function startGame() {
     ensureAudio();
+    refillCompletedMissions();
+    setRunSeed(mods.daily ? `${getTodayKey()}_${currentMode}` : null);
+
     state = 'playing';
     score = 0;
-    wallsCleared = 0;
+    const startWallsMap = { 1: 0, 2: 21, 3: 41, 4: 61, 5: 81 };
+    wallsCleared = startWallsMap[startAct] || 0;
+    wallsSpawned = wallsCleared + 4;
     streak = 0;
     bestStreak = 0;
-    maxSpeedReached = 1.0;
+    maxSpeedReached = getBaseSpeedMultiplier();
     runTime = 0;
     lastPlayerActionAt = -10;
-    best = loadBest(currentMode);
+    best = loadBest(currentMode, mods.daily);
     bestAtRunStart = best;
 
-    hexUnlocked = false;
-    focusUnlocked = false;
-    focusCharge = 0;
+    hexUnlocked = startAct >= 2;
+    focusUnlocked = startAct >= 3;
+    focusCharge = startAct >= 3 ? 65 : 0;
     focusActive = false;
+    boostHeld = false;
     hasShield = false;
     shieldProgress = 0;
+    shieldShards = 0;
+    phaseCharges = 0;
+    phaseAuraTimer = 0;
+    magnetTimer = 0;
     feverActive = false;
+    feverTier = 1;
     autoSlowTimer = 0;
-    currentAct = 1;
+    currentAct = startAct;
     announcedActs = new Set();
+    for (let a = 1; a <= startAct; a++) announcedActs.add(a);
+    finaleStreak = 0;
+    activeTunnel = null;
 
     waveType = 'normal';
     waveRemaining = 0;
@@ -1237,13 +1719,13 @@
     musicStepAccum = 0;
     musicStepIndex = 0;
 
-    activeLaneCount = currentMode === 'v4' ? 1 : 3;
+    activeLaneCount = currentMode === 'v4' ? 1 : (currentMode === 'v2' && hexUnlocked ? 4 : 3);
     playerLane = currentMode === 'v4' ? 0 : 1;
     playerX = laneCenterX(playerLane, activeLaneCount);
 
-    const startPool = ['circle', 'triangle', 'square'];
+    const startPool = hexUnlocked ? ['circle', 'triangle', 'square', 'hexagon'] : ['circle', 'triangle', 'square'];
     playerShape = currentMode === 'v2'
-      ? startPool[Math.floor(Math.random() * startPool.length)]
+      ? startPool[Math.floor(rng() * startPool.length)]
       : 'circle';
     nextPlayerShapeV2 = rollNextShapeV2(playerShape);
     wallsUntilShift = 3;
@@ -1268,9 +1750,15 @@
     bannerTimer = 0;
     unlockBanner.classList.add('hidden');
     countdownOverlay.classList.add('hidden');
-    lane4Btn.classList.add('locked');
-    hexBtn.classList.add('locked');
+    lane4Btn.classList.toggle('locked', !hexUnlocked);
+    hexBtn.classList.toggle('locked', !hexUnlocked);
     overlay.classList.add('hidden');
+
+    if (mods.daily) {
+      showBanner(`DAILY SEED • ${getTodayKey()}`, meta().name, '#fbbf24', 1.8);
+    } else if (!isRankedRun()) {
+      showBanner('PRACTICE MODE', `STARTING AT ACT ${startAct}`, '#38bdf8', 1.8);
+    }
 
     updateHUD();
   }
@@ -1287,27 +1775,34 @@
     state = 'gameover';
     autoSlowTimer = 0;
     focusActive = false;
+    boostHeld = false;
     feverActive = false;
+    feverTier = 1;
+    activeTunnel = null;
     sfxCrash();
     triggerShake(0.38, 14);
     const p = project(playerX, 0.38, PLAYER_Z);
     addParticles(p.x, p.y, '#fb7185', 36, 340);
 
-    const isNewBest = score > bestAtRunStart && score > 0;
-    if (score > best) {
+    const isNewBest = isRankedRun() && score > bestAtRunStart && score > 0;
+    if (isRankedRun() && score > best) {
       best = score;
-      saveBest(currentMode, best);
+      saveBest(currentMode, best, mods.daily);
     }
+
+    const medal = isRankedRun() ? getMedalForWalls(wallsCleared) : null;
+    if (medal) saveBestMedal(currentMode, medal.cls);
+
     refreshModeCardBests();
+    renderMissionsUI();
     updateHUD();
 
-    overlayKicker.textContent = `GAME OVER • ${meta().name}`;
+    overlayKicker.textContent = `GAME OVER • ${meta().name}${mods.daily ? ' • DAILY' : !isRankedRun() ? ' • PRACTICE' : ''}`;
     overlayTitle.textContent = 'CRASHED!';
     overlayDesc.textContent = reasonText;
     overlayDesc.classList.remove('hidden');
 
     // Medals & New Best badge
-    const medal = getMedalForWalls(wallsCleared);
     newBestBadge.classList.toggle('hidden', !isNewBest);
     if (medal) {
       medalBadge.textContent = medal.label;
@@ -1324,6 +1819,8 @@
     finalBestEl.textContent = best;
     overlayScoreBox.classList.remove('hidden');
     modeGrid.classList.add('hidden');
+    runOptions.classList.add('hidden');
+    missionsStrip.classList.remove('hidden');
     restartBtn.classList.add('hidden');
     chooseTypeBtn.classList.remove('hidden');
     startBtn.textContent = 'RETRY';
@@ -1342,35 +1839,51 @@
   function isPlayerMatchedToWall(wall) {
     if (!wall) return false;
     if (wall.wildcard) {
+      if (currentMode === 'v2' && wall.hazardLane === playerLane) return false;
       return currentMode === 'v3' ? playerLane === wall.lane : true;
     }
     if (currentMode === 'v2') {
       if (!Array.isArray(wall.holes)) return false;
       const laneIdx = Math.min(wall.laneCount - 1, Math.max(0, playerLane));
-      return wall.holes[laneIdx] === playerShape;
+      if (wall.hazardLane === laneIdx) return false;
+      return wall.anti ? wall.holes[laneIdx] !== playerShape : wall.holes[laneIdx] === playerShape;
     }
     if (currentMode === 'v3') {
-      return playerLane === wall.lane && playerShape === wall.shape;
+      const shapeOk = wall.anti ? playerShape !== wall.shape : playerShape === wall.shape;
+      return playerLane === wall.lane && shapeOk;
     }
-    return playerShape === wall.shape;
+    return wall.anti ? playerShape !== wall.shape : playerShape === wall.shape;
   }
 
-  // Geometry path helper
-  function traceShapePath(c, shape, cx, cy, rx, ry = rx) {
+  // Geometry path helper (optional inverted orientation for Anti-Walls)
+  function traceShapePath(c, shape, cx, cy, rx, ry = rx, inverted = false) {
     if (shape === 'circle') {
       c.moveTo(cx + rx, cy);
       c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
     } else if (shape === 'square') {
-      const w = rx * 1.68;
-      const h = ry * 1.68;
-      c.rect(cx - w / 2, cy - h / 2, w, h);
+      if (inverted) {
+        // 45° rotated diamond orientation for Anti-Walls
+        const rX = rx * 1.15;
+        const rY = ry * 1.15;
+        c.moveTo(cx, cy - rY);
+        c.lineTo(cx + rX, cy);
+        c.lineTo(cx, cy + rY);
+        c.lineTo(cx - rX, cy);
+        c.closePath();
+      } else {
+        const w = rx * 1.68;
+        const h = ry * 1.68;
+        c.rect(cx - w / 2, cy - h / 2, w, h);
+      }
     } else if (shape === 'triangle') {
       const rX = rx * 1.16;
       const rY = ry * 1.16;
+      const baseAngle = inverted ? Math.PI / 2 : -Math.PI / 2;
+      const yOff = inverted ? -ry * 0.16 : ry * 0.16;
       for (let i = 0; i < 3; i++) {
-        const a = -Math.PI / 2 + (i * Math.PI * 2) / 3;
+        const a = baseAngle + (i * Math.PI * 2) / 3;
         const px = cx + Math.cos(a) * rX;
-        const py = cy + Math.sin(a) * rY + ry * 0.16;
+        const py = cy + Math.sin(a) * rY + yOff;
         if (i === 0) c.moveTo(px, py);
         else c.lineTo(px, py);
       }
@@ -1378,8 +1891,9 @@
     } else if (shape === 'hexagon') {
       const rX = rx * 1.06;
       const rY = ry * 1.06;
+      const baseAngle = inverted ? 0 : -Math.PI / 2;
       for (let i = 0; i < 6; i++) {
-        const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+        const a = baseAngle + (i * Math.PI * 2) / 6;
         const px = cx + Math.cos(a) * rX;
         const py = cy + Math.sin(a) * rY;
         if (i === 0) c.moveTo(px, py);
@@ -1513,10 +2027,10 @@
   function drawOrb(orb) {
     if (orb.collected || orb.z <= 0.8) return;
     const x = laneCenterX(orb.lane, orb.laneCount);
-    const y = 0.36 + Math.sin(runTime * 5 + orb.bobPhase) * 0.06;
+    const y = (orb.kind === 'pulse' ? 0.44 : 0.36) + Math.sin(runTime * 5 + orb.bobPhase) * 0.05;
     const p = project(x, y, orb.z);
     const pFloor = project(x, 0, orb.z);
-    const r = Math.max(4, Math.min(20, 0.14 * p.scale));
+    const r = Math.max(5, Math.min(26, (orb.kind === 'pulse' ? 0.24 : 0.15) * p.scale));
 
     let alpha = 1;
     if (orb.z > SPAWN_Z - 4) alpha = Math.max(0, (SPAWN_Z - orb.z) / 4);
@@ -1527,49 +2041,89 @@
     // Shadow on track
     ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
     ctx.beginPath();
-    ctx.ellipse(pFloor.x, pFloor.y, r * 0.9, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(pFloor.x, pFloor.y, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Glowing golden diamond/orb
-    ctx.shadowColor = '#fbbf24';
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - r * 1.15);
-    ctx.lineTo(p.x + r * 0.9, p.y);
-    ctx.lineTo(p.x, p.y + r * 1.15);
-    ctx.lineTo(p.x - r * 0.9, p.y);
-    ctx.closePath();
-    ctx.fill();
+    if (orb.kind === 'pulse' && orb.shape && SHAPES[orb.shape]) {
+      // Morph Run Pulse Ring: bonus target shape floating mid-gap
+      const col = SHAPES[orb.shape].color;
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 16;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = Math.max(2, r * 0.16);
+      ctx.beginPath();
+      traceShapePath(ctx, orb.shape, p.x, p.y, r);
+      ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r * 0.32, 0, Math.PI * 2);
-    ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = Math.max(1.2, r * 0.08);
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 1.32, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      const palette = {
+        score: { fill: '#fde047', glow: '#fbbf24', tag: '+' },
+        phase: { fill: '#c4b5fd', glow: '#a78bfa', tag: '👻' },
+        magnet: { fill: '#6ee7b7', glow: '#34d399', tag: '🧲' },
+        shard: { fill: '#67e8f9', glow: '#22d3ee', tag: '🛡' },
+      }[orb.kind] || { fill: '#fde047', glow: '#fbbf24', tag: '+' };
+
+      ctx.shadowColor = palette.glow;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = palette.fill;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - r * 1.18);
+      ctx.lineTo(p.x + r * 0.92, p.y);
+      ctx.lineTo(p.x, p.y + r * 1.18);
+      ctx.lineTo(p.x - r * 0.92, p.y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.shadowBlur = 0;
+      if (orb.kind === 'score') {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.font = `900 ${Math.max(9, Math.round(r * 0.95))}px ui-monospace, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(palette.tag, p.x, p.y);
+      }
+    }
 
     ctx.restore();
   }
 
   function drawWall(wall, isNearest) {
+    if (wall.shattered) return;
     const zFront = wall.z;
-    const zBack = wall.z + WALL_DEPTH;
-    if (zFront <= 0.6) return;
+    const depth = wall.tunnel ? wall.tunnelDepth : WALL_DEPTH;
+    const zBack = wall.z + depth;
+    if (zBack <= 0.65) return;
 
+    const clampedFront = Math.max(0.65, zFront);
     const tw = meta().trackW;
     const wh = meta().wallH;
     const matched = isNearest && (state === 'playing' || state === 'paused' || state === 'countdown') && isPlayerMatchedToWall(wall);
 
     let alpha = 1;
-    if (zFront > SPAWN_Z - 4) {
-      alpha = Math.max(0, (SPAWN_Z - zFront) / 4);
-    } else if (zFront < PLAYER_Z - 0.3) {
-      alpha = Math.max(0, (zFront - 0.7) / (PLAYER_Z - 1.0));
+    if (clampedFront > SPAWN_Z - 4) {
+      alpha = Math.max(0, (SPAWN_Z - clampedFront) / 4);
+    } else if (!wall.tunnel && clampedFront < PLAYER_Z - 0.3) {
+      alpha = Math.max(0, (clampedFront - 0.7) / (PLAYER_Z - 1.0));
+    } else if (wall.tunnel && zFront < PLAYER_Z && zBack > PLAYER_Z) {
+      // Slightly translucent while player is traveling inside a tunnel
+      alpha = 0.62;
     }
 
-    const fBL = project(-tw / 2, 0, zFront);
-    const fBR = project(tw / 2, 0, zFront);
-    const fTL = project(-tw / 2, wh, zFront);
-    const fTR = project(tw / 2, wh, zFront);
+    const fBL = project(-tw / 2, 0, clampedFront);
+    const fBR = project(tw / 2, 0, clampedFront);
+    const fTL = project(-tw / 2, wh, clampedFront);
+    const fTR = project(tw / 2, wh, clampedFront);
 
     const bTL = project(-tw / 2, wh, zBack);
     const bTR = project(tw / 2, wh, zBack);
@@ -1580,10 +2134,21 @@
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 1. 3D Top roof face
+    // 1. 3D Top roof face (elongated for Tunnels, gold-trimmed for Act Finale)
     const topGrad = ctx.createLinearGradient(0, bTL.y, 0, fTL.y);
-    topGrad.addColorStop(0, wall.shadow ? '#2b3245' : '#334470');
-    topGrad.addColorStop(1, wall.shadow ? '#1b2030' : '#263459');
+    if (wall.finale) {
+      topGrad.addColorStop(0, '#5c3c16');
+      topGrad.addColorStop(1, '#3b2410');
+    } else if (wall.anti) {
+      topGrad.addColorStop(0, '#4c1d2b');
+      topGrad.addColorStop(1, '#2b121b');
+    } else if (wall.tunnel) {
+      topGrad.addColorStop(0, '#1e3a5f');
+      topGrad.addColorStop(1, '#172844');
+    } else {
+      topGrad.addColorStop(0, wall.shadow ? '#2b3245' : '#334470');
+      topGrad.addColorStop(1, wall.shadow ? '#1b2030' : '#263459');
+    }
     ctx.fillStyle = topGrad;
     ctx.beginPath();
     ctx.moveTo(bTL.x, bTL.y);
@@ -1598,11 +2163,17 @@
         ctx.restore();
         return;
       }
-      ctx.strokeStyle = wall.wildcard ? getRainbowColor() : 'rgba(130, 165, 240, 0.35)';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = wall.finale
+        ? '#fbbf24'
+        : wall.anti
+          ? '#fb7185'
+          : wall.wildcard
+            ? getRainbowColor()
+            : 'rgba(130, 165, 240, 0.35)';
+      ctx.lineWidth = wall.finale || wall.tunnel ? 2 : 1.2;
       ctx.stroke();
 
-      const holeP = project(0, wh * 0.44, zFront);
+      const holeP = project(0, wh * 0.44, clampedFront);
       const holeRadiusPx = Math.min((wallW / wall.laneCount) * 0.34, wallH * 0.34);
 
       const holeVisualX = (i) => {
@@ -1618,14 +2189,15 @@
       ctx.beginPath();
       ctx.rect(fTL.x, fTL.y, wallW, wallH);
       for (let i = 0; i < wall.laneCount; i++) {
+        if (wall.hazardLane === i) continue;
         const lx = holeVisualX(i);
-        const center = project(lx, wh * 0.44, zFront);
-        traceShapePath(ctx, wall.holes[i], center.x, holeP.y, holeRadiusPx);
+        const center = project(lx, wh * 0.44, clampedFront);
+        traceShapePath(ctx, wall.holes[i], center.x, holeP.y, holeRadiusPx, holeRadiusPx, wall.anti);
       }
 
       const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
-      frontGrad.addColorStop(0, wall.shadow ? '#1a1f2e' : '#222f52');
-      frontGrad.addColorStop(1, wall.shadow ? '#0f131f' : '#141c33');
+      frontGrad.addColorStop(0, wall.anti ? '#2f1622' : wall.shadow ? '#1a1f2e' : '#222f52');
+      frontGrad.addColorStop(1, wall.anti ? '#190b12' : wall.shadow ? '#0f131f' : '#141c33');
       ctx.fillStyle = frontGrad;
       ctx.fill('evenodd');
 
@@ -1635,8 +2207,8 @@
       ctx.lineWidth = 1;
       for (let i = 1; i < wall.laneCount; i++) {
         const dx = -tw / 2 + laneW * i;
-        const pT = project(dx, wh, zFront);
-        const pB = project(dx, 0, zFront);
+        const pT = project(dx, wh, clampedFront);
+        const pB = project(dx, 0, clampedFront);
         ctx.beginPath();
         ctx.moveTo(pT.x, pT.y);
         ctx.lineTo(pB.x, pB.y);
@@ -1645,41 +2217,69 @@
 
       ctx.strokeStyle = wall.hit
         ? '#fb7185'
-        : wall.wildcard
-          ? getRainbowColor()
-          : matched
-            ? '#93c5fd'
-            : '#4a6099';
-      ctx.lineWidth = Math.max(1.2, (matched ? 3 : 2.2) * (PLAYER_Z / zFront));
+        : wall.finale
+          ? '#fbbf24'
+          : wall.anti
+            ? '#fb7185'
+            : wall.wildcard
+              ? getRainbowColor()
+              : matched
+                ? '#93c5fd'
+                : '#4a6099';
+      ctx.lineWidth = Math.max(1.2, (matched || wall.finale ? 3 : 2.2) * (PLAYER_Z / clampedFront));
       ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
 
       for (let i = 0; i < wall.laneCount; i++) {
+        const lx = holeVisualX(i);
+        const center = project(lx, wh * 0.44, clampedFront);
+        if (wall.hazardLane === i) {
+          // Red trap panel
+          ctx.fillStyle = 'rgba(251, 113, 133, 0.24)';
+          const panelW = wallW / wall.laneCount;
+          ctx.fillRect(fTL.x + panelW * i + 2, fTL.y + 2, panelW - 4, wallH - 4);
+          ctx.fillStyle = '#fb7185';
+          ctx.font = `900 ${Math.max(10, Math.round(holeRadiusPx * 0.9))}px ui-monospace, monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('✕', center.x, holeP.y);
+          continue;
+        }
         const shape = wall.holes[i];
         const color = wall.wildcard
           ? getRainbowColor(i * 60)
-          : wall.shadow
-            ? '#e2e8f0'
-            : SHAPES[shape].color;
-        const lx = holeVisualX(i);
-        const center = project(lx, wh * 0.44, zFront);
+          : wall.anti
+            ? '#fb7185'
+            : wall.shadow
+              ? '#e2e8f0'
+              : SHAPES[shape].color;
         const isMatchedHole = matched && i === playerLane;
 
         ctx.beginPath();
-        traceShapePath(ctx, shape, center.x, holeP.y, holeRadiusPx);
+        if (wall.anti) ctx.setLineDash([5, 3]);
+        traceShapePath(ctx, shape, center.x, holeP.y, holeRadiusPx, holeRadiusPx, wall.anti);
         ctx.strokeStyle = color;
         ctx.lineWidth = Math.max(1.5, Math.min(5.2, holeRadiusPx * (isMatchedHole ? 0.18 : 0.14)));
         ctx.shadowColor = color;
-        ctx.shadowBlur = isMatchedHole ? 22 : (zFront < 12 ? 12 : 5);
+        ctx.shadowBlur = isMatchedHole ? 22 : (clampedFront < 12 ? 12 : 5);
         ctx.stroke();
+        ctx.setLineDash([]);
         ctx.shadowBlur = 0;
+
+        if (wall.anti) {
+          ctx.fillStyle = '#fecdd3';
+          ctx.font = `900 ${Math.max(8, Math.round(holeRadiusPx * 0.55))}px ui-monospace, monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('≠', center.x, holeP.y);
+        }
       }
 
       // Shift swap telegraph arrows for v2
       if (wall.mutator === 'shift' && wall.shiftProgress < 1) {
         const midX = (laneCenterX(wall.swapA, wall.laneCount) + laneCenterX(wall.swapB, wall.laneCount)) * 0.5;
-        const pTop = project(midX, wh + 0.12, zFront);
+        const pTop = project(midX, wh + 0.12, clampedFront);
         ctx.fillStyle = '#fbbf24';
-        ctx.font = `900 ${Math.max(10, Math.round(14 * (PLAYER_Z / zFront) * 1.4))}px ui-monospace, monospace`;
+        ctx.font = `900 ${Math.max(10, Math.round(14 * (PLAYER_Z / clampedFront) * 1.4))}px ui-monospace, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('⇄', pTop.x, pTop.y);
@@ -1691,9 +2291,11 @@
       }
       const holeColor = wall.wildcard
         ? getRainbowColor()
-        : wall.shadow
-          ? '#e2e8f0'
-          : SHAPES[wall.shape].color;
+        : wall.anti
+          ? '#fb7185'
+          : wall.shadow
+            ? '#e2e8f0'
+            : SHAPES[wall.shape].color;
       const lanes = currentMode === 'v3' ? 3 : 1;
       const laneW = tw / lanes;
       const renderLanePos = typeof wall.renderLane === 'number' ? wall.renderLane : wall.lane;
@@ -1701,8 +2303,8 @@
       const hl2 = hl1 + laneW;
       const hbL = project(hl1, wh, zBack);
       const hbR = project(hl2, wh, zBack);
-      const hfL = project(hl1, wh, zFront);
-      const hfR = project(hl2, wh, zFront);
+      const hfL = project(hl1, wh, clampedFront);
+      const hfR = project(hl2, wh, clampedFront);
 
       ctx.fillStyle = holeColor;
       ctx.globalAlpha = alpha * (wall.shadow ? 0.2 : 0.36);
@@ -1715,8 +2317,12 @@
       ctx.fill();
       ctx.globalAlpha = alpha;
 
-      ctx.strokeStyle = currentMode === 'v4' ? holeColor : (wall.wildcard ? holeColor : 'rgba(130, 165, 240, 0.35)');
-      ctx.lineWidth = Math.max(1.2, 2 * (PLAYER_Z / zFront));
+      ctx.strokeStyle = wall.finale
+        ? '#fbbf24'
+        : currentMode === 'v4'
+          ? holeColor
+          : (wall.wildcard ? holeColor : 'rgba(130, 165, 240, 0.35)');
+      ctx.lineWidth = Math.max(1.2, 2 * (PLAYER_Z / clampedFront));
       ctx.beginPath();
       ctx.moveTo(bTL.x, bTL.y);
       ctx.lineTo(bTR.x, bTR.y);
@@ -1726,52 +2332,62 @@
       ctx.stroke();
 
       const holeWorldX = -tw / 2 + laneW * (renderLanePos + 0.5);
-      const holeCenter = project(holeWorldX, wh * 0.46, zFront);
+      const holeCenter = project(holeWorldX, wh * 0.46, clampedFront);
       const holeRadiusPx = Math.min((wallW / lanes) * 0.33, wallH * 0.36);
 
       ctx.beginPath();
       ctx.rect(fTL.x, fTL.y, wallW, wallH);
-      traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx);
+      traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx, holeRadiusPx, wall.anti);
 
       const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
-      frontGrad.addColorStop(0, wall.shadow ? '#1a1f2e' : '#222f52');
-      frontGrad.addColorStop(1, wall.shadow ? '#0f131f' : '#141c33');
+      frontGrad.addColorStop(0, wall.anti ? '#2f1622' : wall.shadow ? '#1a1f2e' : '#222f52');
+      frontGrad.addColorStop(1, wall.anti ? '#190b12' : wall.shadow ? '#0f131f' : '#141c33');
       ctx.fillStyle = frontGrad;
       ctx.fill('evenodd');
 
       ctx.strokeStyle = wall.hit
         ? '#fb7185'
-        : wall.wildcard
-          ? holeColor
-          : matched
+        : wall.finale
+          ? '#fbbf24'
+          : wall.wildcard
             ? holeColor
-            : '#4a6099';
-      ctx.lineWidth = Math.max(1.2, (matched ? 3.2 : 2.3) * (PLAYER_Z / zFront));
+            : matched
+              ? holeColor
+              : '#4a6099';
+      ctx.lineWidth = Math.max(1.2, (matched || wall.finale ? 3.2 : 2.3) * (PLAYER_Z / clampedFront));
       ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
 
       ctx.beginPath();
-      traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx);
+      if (wall.anti) ctx.setLineDash([6, 4]);
+      traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx, holeRadiusPx, wall.anti);
       ctx.strokeStyle = holeColor;
       ctx.lineWidth = Math.max(1.8, Math.min(5.6, holeRadiusPx * (matched ? 0.19 : 0.14)));
       ctx.shadowColor = holeColor;
-      ctx.shadowBlur = matched ? 24 : (zFront < 14 ? 14 : 6);
+      ctx.shadowBlur = matched ? 24 : (clampedFront < 14 ? 14 : 6);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.shadowBlur = 0;
 
-      // Wildcard "ANY" label
+      // Wildcard "ANY" or Anti-Wall "≠" label
       if (wall.wildcard) {
         ctx.fillStyle = '#ffffff';
         ctx.font = `900 ${Math.max(8, Math.round(holeRadiusPx * 0.42))}px ui-monospace, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('ANY', holeCenter.x, holeCenter.y);
+      } else if (wall.anti) {
+        ctx.fillStyle = '#fecdd3';
+        ctx.font = `900 ${Math.max(10, Math.round(holeRadiusPx * 0.6))}px ui-monospace, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('≠', holeCenter.x, holeCenter.y);
       }
 
       // Shift telegraph arrow (v3)
       if (wall.mutator === 'shift' && wall.shiftProgress < 1) {
-        const pTop = project(holeWorldX, wh + 0.14, zFront);
+        const pTop = project(holeWorldX, wh + 0.14, clampedFront);
         ctx.fillStyle = '#fbbf24';
-        ctx.font = `900 ${Math.max(11, Math.round(16 * (PLAYER_Z / zFront) * 1.4))}px ui-monospace, monospace`;
+        ctx.font = `900 ${Math.max(11, Math.round(16 * (PLAYER_Z / clampedFront) * 1.4))}px ui-monospace, monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(wall.shiftDir > 0 ? '▶▶' : '◀◀', pTop.x, pTop.y);
@@ -1780,7 +2396,7 @@
       // Morph telegraph badge (v4 / v3) before flip
       if (wall.mutator === 'morph' && !wall.morphed && wall.targetShape) {
         const targetInfo = SHAPES[wall.targetShape];
-        const pTop = project(holeWorldX, wh + 0.16, zFront);
+        const pTop = project(holeWorldX, wh + 0.16, clampedFront);
         const badgeR = Math.max(6, Math.min(16, holeRadiusPx * 0.36));
         ctx.save();
         ctx.strokeStyle = wall.shadow ? '#e2e8f0' : targetInfo.color;
@@ -1792,6 +2408,30 @@
         ctx.stroke();
         ctx.restore();
       }
+    }
+
+    // Tunnel / Act Finale top badge (only on the nearest upcoming wall so distant walls never overlap)
+    if (isNearest && clampedFront < 18 && (wall.tunnel || wall.finale)) {
+      const pTop = project(0, wh + 0.18, clampedFront);
+      const fontSize = Math.max(10, Math.min(16, Math.round(12 * (PLAYER_Z / clampedFront) * 1.45)));
+      const label = wall.finale ? `★ FINALE ${wall.finaleIndex}/3` : 'HOLD TUNNEL';
+      const accent = wall.finale ? '#fbbf24' : '#7dd3fc';
+      ctx.font = `900 ${fontSize}px ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const padX = Math.round(fontSize * 0.55);
+      const padY = Math.round(fontSize * 0.3);
+      const boxW = ctx.measureText(label).width + padX * 2;
+      const boxH = fontSize + padY * 2;
+      ctx.fillStyle = 'rgba(10, 14, 26, 0.82)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(pTop.x - boxW / 2, pTop.y - boxH / 2, boxW, boxH, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accent;
+      ctx.fillText(label, pTop.x, pTop.y + 0.5);
     }
 
     ctx.restore();
@@ -1826,6 +2466,36 @@
       ctx.shadowColor = '#22d3ee';
       ctx.shadowBlur = 16;
       ctx.globalAlpha = 0.78;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Phase / Ghost aura ring
+    if (phaseAuraTimer > 0 || phaseCharges > 0) {
+      const ghostR = r * (1.52 + Math.sin(runTime * 7) * 0.05);
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([6, 4]);
+      ctx.arc(pObj.x, pObj.y, ghostR, 0, Math.PI * 2);
+      ctx.strokeStyle = '#c4b5fd';
+      ctx.lineWidth = Math.max(1.8, 2.4 * uiScale);
+      ctx.shadowColor = '#a78bfa';
+      ctx.shadowBlur = 14;
+      ctx.globalAlpha = phaseAuraTimer > 0 ? 0.9 : 0.55;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Magnet emerald ring
+    if (magnetTimer > 0) {
+      const magR = r * (1.68 + Math.sin(runTime * 9) * 0.06);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pObj.x, pObj.y, magR, 0, Math.PI * 2);
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = Math.max(1.5, 2 * uiScale);
+      ctx.globalAlpha = 0.55;
       ctx.stroke();
       ctx.restore();
     }
@@ -1966,6 +2636,8 @@
     }
 
     if (state === 'playing') {
+      if (phaseAuraTimer > 0) phaseAuraTimer = Math.max(0, phaseAuraTimer - dt);
+      if (magnetTimer > 0) magnetTimer = Math.max(0, magnetTimer - dt);
       runTime += dt;
       const baseSpd = getBaseSpeedMultiplier();
       if (baseSpd > maxSpeedReached) maxSpeedReached = baseSpd;
@@ -2028,178 +2700,336 @@
       const lerpFactor = 1 - Math.exp(-22 * dt);
       playerX += (targetX - playerX) * lerpFactor;
 
-      // Update & collect bonus orbs
+      // Update & collect bonus orbs / power-ups / Morph Run pulse rings
       for (const orb of orbs) {
         const prevZ = orb.z;
         orb.z -= worldSpeed * dt;
-        if (!orb.collected && prevZ >= PLAYER_Z - 0.35 && orb.z <= PLAYER_Z + 0.35) {
+        if (!orb.collected && prevZ >= PLAYER_Z - 0.38 && orb.z <= PLAYER_Z + 0.38) {
           const orbX = laneCenterX(orb.lane, orb.laneCount);
           const laneW = meta().trackW / orb.laneCount;
-          if (playerLane === orb.lane || Math.abs(playerX - orbX) < laneW * 0.42) {
+          let canCollect = false;
+          if (currentMode === 'v4') {
+            if (orb.kind === 'pulse') {
+              canCollect = playerShape === orb.shape || magnetTimer > 0;
+            } else {
+              // Power-up orb in Morph Run collects on matching shape OR magnet
+              canCollect = !orb.shape || playerShape === orb.shape || magnetTimer > 0;
+            }
+          } else {
+            canCollect = magnetTimer > 0 || playerLane === orb.lane || Math.abs(playerX - orbX) < laneW * 0.44;
+          }
+
+          if (canCollect) {
             orb.collected = true;
-            const pts = feverActive ? 6 : 3;
-            score += pts;
-            if (score > best) {
-              best = score;
-              saveBest(currentMode, best);
-            }
-            if (focusUnlocked) {
-              focusCharge = Math.min(100, focusCharge + 22);
-            }
-            sfxOrb();
+            recordMissionEvent('pickup', 1);
             const p = project(orbX, 0.42, PLAYER_Z);
-            addParticles(p.x, p.y, '#fde047', 16, 220);
-            addFloatText(`+${pts} ORB!`, '#fde047', p.x, p.y - 30);
+            const modMult = getModScoreBonus();
+
+            if (orb.kind === 'phase') {
+              phaseCharges = Math.min(3, phaseCharges + 1);
+              sfxPhaseSave();
+              addParticles(p.x, p.y, '#c4b5fd', 18, 240);
+              addFloatText('👻 +1 PHASE!', '#c4b5fd', p.x, p.y - 30);
+            } else if (orb.kind === 'magnet') {
+              magnetTimer = Math.max(magnetTimer, MAGNET_DURATION);
+              sfxOrb();
+              addParticles(p.x, p.y, '#34d399', 18, 240);
+              addFloatText('🧲 MAGNET 10s!', '#34d399', p.x, p.y - 30);
+            } else if (orb.kind === 'shard') {
+              if (hasShield) {
+                const pts = Math.round(5 * feverTier * modMult);
+                score += pts;
+                sfxOrb();
+                addParticles(p.x, p.y, '#67e8f9', 18, 240);
+                addFloatText(`🛡 +${pts} BONUS!`, '#67e8f9', p.x, p.y - 30);
+              } else {
+                shieldShards += 1;
+                if (shieldShards >= 2) {
+                  shieldShards = 0;
+                  hasShield = true;
+                  shieldPulse = 1;
+                  sfxShieldGain();
+                  addParticles(p.x, p.y, '#22d3ee', 24, 260);
+                  addFloatText('🛡 SHIELD FULL!', '#22d3ee', p.x, p.y - 32);
+                } else {
+                  sfxOrb();
+                  addParticles(p.x, p.y, '#67e8f9', 16, 220);
+                  addFloatText('🛡 SHARD 1/2!', '#67e8f9', p.x, p.y - 30);
+                }
+              }
+            } else {
+              const pts = Math.round(3 * feverTier * modMult);
+              score += pts;
+              if (focusUnlocked) {
+                focusCharge = Math.min(100, focusCharge + 22);
+              }
+              sfxOrb();
+              const col = orb.kind === 'pulse' && orb.shape ? SHAPES[orb.shape].color : '#fde047';
+              addParticles(p.x, p.y, col, 18, 230);
+              addFloatText(orb.kind === 'pulse' ? `+${pts} PULSE!` : `+${pts} ORB!`, col, p.x, p.y - 30);
+            }
+
+            if (isRankedRun() && score > best) {
+              best = score;
+              saveBest(currentMode, best, mods.daily);
+            }
             updateHUD();
           }
         }
       }
       orbs = orbs.filter((o) => !o.collected && o.z > 0.7);
 
+      const getWallFailReason = (w) => {
+        if (w.wildcard) {
+          if (currentMode === 'v2' && w.hazardLane === playerLane) {
+            return 'Steered into the red hazard trap panel.';
+          }
+          return 'Steered into the solid wall instead of the wildcard gate.';
+        }
+        if (w.anti) {
+          if (currentMode === 'v2') {
+            return `Anti-Wall! Avoid the matching ${SHAPES[playerShape].label} hole.`;
+          }
+          if (currentMode === 'v3' && playerLane !== w.lane) {
+            return 'Steered into the solid wall instead of the anti-wall gate.';
+          }
+          return `Anti-Wall! Needed any shape EXCEPT ${SHAPES[w.shape].label}.`;
+        }
+        if (currentMode === 'v2') {
+          const laneIdx = Math.min(w.laneCount - 1, Math.max(0, playerLane));
+          const holeShape = w.holes[laneIdx];
+          return `Your ${SHAPES[playerShape].label} hit the ${SHAPES[holeShape].label} hole.`;
+        }
+        if (currentMode === 'v3') {
+          const wrongLane = playerLane !== w.lane;
+          const wrongShape = playerShape !== w.shape;
+          if (wrongLane && wrongShape) return `Missed the hole and needed ${SHAPES[w.shape].label}.`;
+          if (wrongLane) return 'Steered into the solid wall instead of the hole.';
+          return `Right lane, but ${SHAPES[playerShape].label} didn't fit ${SHAPES[w.shape].label}.`;
+        }
+        return `Your ${SHAPES[playerShape].label} didn't fit the ${SHAPES[w.shape].label} wall.`;
+      };
+
+      const handleWallCrash = (w, reason) => {
+        // 1. Phase / Ghost save (preserves streak & fever!)
+        if (phaseAuraTimer > 0 || phaseCharges > 0) {
+          if (phaseAuraTimer <= 0) phaseCharges -= 1;
+          w.passed = true;
+          w.tunnelCleared = true;
+          sfxPhaseSave();
+          const p = project(playerX, 0.38, PLAYER_Z);
+          addParticles(p.x, p.y, '#c4b5fd', 24, 260);
+          addFloatText('👻 PHASED!', '#c4b5fd', p.x, p.y - 42);
+          updateHUD();
+          return false;
+        }
+        // 2. Shield absorbs crash
+        if (hasShield) {
+          hasShield = false;
+          shieldProgress = 0;
+          streak = 0;
+          feverActive = false;
+          feverTier = 1;
+          finaleStreak = 0;
+          w.hit = true;
+          w.passed = true;
+          w.tunnelCleared = true;
+          autoSlowTimer = Math.max(autoSlowTimer, 1.15);
+          sfxShieldBreak();
+          triggerShake(0.24, 9);
+          const p = project(playerX, 0.38, PLAYER_Z);
+          addParticles(p.x, p.y, '#22d3ee', 28, 290);
+          addFloatText('SHIELD SAVED!', '#22d3ee', p.x, p.y - 42);
+          updateHUD();
+          return false;
+        }
+        // 3. Game over
+        w.hit = true;
+        endGame(reason);
+        return true;
+      };
+
+      const handleWallPass = (w, wasGraceSaved = false) => {
+        wallsCleared += 1;
+        streak += 1;
+        if (streak > bestStreak) bestStreak = streak;
+        recordMissionEvent('wall_run', wallsCleared);
+
+        // Tiered Fever / Overdrive / Hyper ladder
+        const prevTier = feverTier;
+        feverTier = getStreakTier(streak);
+        feverActive = feverTier >= 2;
+        if (feverTier > prevTier) {
+          if (feverTier === 2) {
+            showBanner('STREAK BONUS', 'FEVER 2x ACTIVE!', '#fbbf24', 1.5);
+            recordMissionEvent('fever2', 1);
+          } else if (feverTier === 3) {
+            showBanner('STREAK BONUS', 'OVERDRIVE 3x!', '#fb923c', 1.6);
+            recordMissionEvent('fever3', 1);
+          } else if (feverTier === 4) {
+            showBanner('MAX STREAK', 'HYPER 4x!', '#f472b6', 1.7);
+          }
+        }
+
+        const isClutch = wasGraceSaved || (runTime - lastPlayerActionAt) <= CLUTCH_WINDOW_SEC;
+        const isBoosting = getBoostScale() > 1;
+        const modMult = getModScoreBonus();
+        let basePts = 1;
+        if (isClutch) {
+          basePts += 1;
+          recordMissionEvent('clutch', 1);
+        }
+        if (isBoosting) {
+          basePts += 1;
+          recordMissionEvent('boost_pass', 1);
+        }
+        if (w.wildcard) basePts += 2;
+        if (w.anti) recordMissionEvent('anti_wall', 1);
+
+        let gained = Math.round(basePts * feverTier * modMult);
+
+        // Act Finale 3-wall clear tracking
+        if (w.finale) {
+          if (w.finaleIndex === 1) {
+            finaleStreak = 1;
+            showBanner(`ACT ${currentAct} FINALE`, 'CLEAR 3 WALLS!', '#fbbf24', 1.4);
+          } else {
+            finaleStreak += 1;
+            if (w.finaleIndex === 3 && finaleStreak >= 3) {
+              const finaleBonus = Math.round(5 * feverTier * modMult);
+              gained += finaleBonus;
+              finaleStreak = 0;
+              sfxFinaleClear();
+              recordMissionEvent('finale', 1);
+              showBanner(`ACT ${currentAct} FINALE CLEAR!`, `+${finaleBonus} BONUS`, '#fbbf24', 1.6);
+            }
+          }
+        } else {
+          finaleStreak = 0;
+        }
+
+        score += gained;
+        if (isRankedRun() && score > best) {
+          best = score;
+          saveBest(currentMode, best, mods.daily);
+        }
+
+        // Focus meter recharge (Act 3+)
+        if (focusUnlocked && !focusActive) {
+          const chargeGain = 10 + (isClutch ? 6 : 0) + (isBoosting ? 8 : 0) + (w.wildcard ? 14 : 0);
+          focusCharge = Math.min(100, focusCharge + chargeGain);
+        }
+
+        // Shield recharge (skipped in Ironman mode)
+        if (!mods.ironman && !hasShield) {
+          shieldProgress += 1;
+          if (shieldProgress >= SHIELD_STREAK_STEP) {
+            hasShield = true;
+            shieldProgress = 0;
+            shieldPulse = 1;
+            sfxShieldGain();
+            addFloatText('🛡 SHIELD READY!', '#22d3ee', CX, H * 0.44);
+          }
+        }
+
+        sfxPass(streak, isClutch, w.wildcard);
+
+        const p = project(playerX, 0.38, PLAYER_Z);
+        const burstColor = w.wildcard ? getRainbowColor() : SHAPES[playerShape].color;
+        addParticles(p.x, p.y, burstColor, w.wildcard ? 26 : 18, 240);
+
+        if (w.wildcard) {
+          addFloatText(`WILDCARD +${gained}`, '#fde047', p.x, p.y - 40);
+        } else if (isBoosting) {
+          addFloatText(`⚡ RUSH +${gained}`, '#38bdf8', p.x, p.y - 40);
+        } else if (isClutch) {
+          addFloatText(`CLUTCH +${gained}`, '#fbbf24', p.x, p.y - 40);
+        } else {
+          addFloatText(gained > 1 ? `FIT! +${gained}` : 'FIT!', SHAPES[playerShape].color, p.x, p.y - 38);
+        }
+
+        const prevHex = hexUnlocked;
+        checkActTransitions();
+
+        // v2 automatic shape shift (skip immediate shift on the exact wall Hexagon unlocked or inside a tunnel)
+        if (currentMode === 'v2' && !(hexUnlocked && !prevHex) && !w.tunnel) {
+          wallsUntilShift -= 1;
+          if (wallsUntilShift <= 0) {
+            playerShape = nextPlayerShapeV2;
+            nextPlayerShapeV2 = rollNextShapeV2(playerShape);
+            wallsUntilShift = 3;
+            sfxShift();
+            showBanner('SHAPE SHIFT', SHAPES[playerShape].label, SHAPES[playerShape].color, 1.25);
+          }
+        }
+
+        updateHUD();
+      };
+
       for (const w of walls) {
+        if (w.shattered) continue;
         const prevZ = w.z;
         w.z -= worldSpeed * dt;
         updateWallMutators(w);
 
-        if (!w.passed && prevZ >= PLAYER_Z && w.z <= PLAYER_Z) {
-          w.passed = true;
-
-          let matched = false;
-          let failReason = '';
-
-          if (w.wildcard) {
-            if (currentMode === 'v3') {
-              matched = playerLane === w.lane;
-              if (!matched) failReason = 'Steered into the solid wall instead of the wildcard gate.';
-            } else {
-              matched = true;
-            }
-          } else if (currentMode === 'v2') {
-            const laneIdx = Math.min(w.laneCount - 1, Math.max(0, playerLane));
-            const holeShape = w.holes[laneIdx];
-            matched = holeShape === playerShape;
-            if (!matched) {
-              failReason = `Your ${SHAPES[playerShape].label} hit the ${SHAPES[holeShape].label} hole.`;
-            }
-          } else if (currentMode === 'v3') {
-            const wrongLane = playerLane !== w.lane;
-            const wrongShape = playerShape !== w.shape;
-            matched = !wrongLane && !wrongShape;
-            if (!matched) {
-              if (wrongLane && wrongShape) {
-                failReason = `Missed the hole and needed ${SHAPES[w.shape].label}.`;
-              } else if (wrongLane) {
-                failReason = 'Steered into the solid wall instead of the hole.';
-              } else {
-                failReason = `Right lane, but ${SHAPES[playerShape].label} didn't fit ${SHAPES[w.shape].label}.`;
-              }
-            }
-          } else {
-            matched = playerShape === w.shape;
-            if (!matched) {
-              failReason = `Your ${SHAPES[playerShape].label} didn't fit the ${SHAPES[w.shape].label} wall.`;
-            }
-          }
-
-          if (matched) {
-            wallsCleared += 1;
-            streak += 1;
-            if (streak > bestStreak) bestStreak = streak;
-
-            // Fever activates in Act 3+ at streak >= 10
-            const justEnteredFever = !feverActive && wallsCleared >= ACT_THRESHOLDS.AGENCY && streak >= FEVER_STREAK_REQ;
-            if (justEnteredFever) {
-              feverActive = true;
-              showBanner('STREAK BONUS', 'FEVER 2x ACTIVE!', '#fbbf24', 1.6);
-            }
-
-            const isClutch = (runTime - lastPlayerActionAt) <= CLUTCH_WINDOW_SEC;
-            const mult = feverActive ? 2 : 1;
-            let gained = 1 * mult;
-            if (isClutch) gained += 1 * mult;
-            if (w.wildcard) gained += 2 * mult;
-
-            score += gained;
-            if (score > best) {
+        // Ongoing Tunnel sustained check
+        if (w.tunnel && w.tunnelEntered && !w.tunnelCleared) {
+          const zBack = w.z + w.tunnelDepth;
+          if (zBack <= PLAYER_Z) {
+            w.tunnelCleared = true;
+            activeTunnel = null;
+            const bonus = Math.round(2 * feverTier * getModScoreBonus());
+            score += bonus;
+            if (isRankedRun() && score > best) {
               best = score;
-              saveBest(currentMode, best);
+              saveBest(currentMode, best, mods.daily);
             }
-
-            // Focus meter recharge (Act 3+)
-            if (focusUnlocked && !focusActive) {
-              const chargeGain = 10 + (isClutch ? 6 : 0) + (w.wildcard ? 14 : 0);
-              focusCharge = Math.min(100, focusCharge + chargeGain);
-            }
-
-            // Shield recharge (earns at 20 clean walls -> first shield arrives at Act 2!)
-            if (!hasShield) {
-              shieldProgress += 1;
-              if (shieldProgress >= SHIELD_STREAK_STEP) {
-                hasShield = true;
-                shieldProgress = 0;
-                shieldPulse = 1;
-                sfxShieldGain();
-                addFloatText('🛡 SHIELD READY!', '#22d3ee', CX, H * 0.44);
-              }
-            }
-
-            sfxPass(streak, isClutch, w.wildcard);
-
+            recordMissionEvent('tunnel', 1);
             const p = project(playerX, 0.38, PLAYER_Z);
-            const burstColor = w.wildcard ? getRainbowColor() : SHAPES[playerShape].color;
-            addParticles(p.x, p.y, burstColor, w.wildcard ? 26 : 18, 240);
-
-            if (w.wildcard) {
-              addFloatText(`WILDCARD +${gained}`, '#fde047', p.x, p.y - 40);
-            } else if (isClutch) {
-              addFloatText(`CLUTCH +${gained}`, '#fbbf24', p.x, p.y - 40);
-            } else {
-              addFloatText(mult > 1 ? `FIT! +${gained}` : 'FIT!', SHAPES[playerShape].color, p.x, p.y - 38);
-            }
-
-            const prevHex = hexUnlocked;
-            checkActTransitions();
-
-            // v2 automatic shape shift (skip immediate shift on the exact wall Hexagon unlocked)
-            if (currentMode === 'v2' && !(hexUnlocked && !prevHex)) {
-              wallsUntilShift -= 1;
-              if (wallsUntilShift <= 0) {
-                playerShape = nextPlayerShapeV2;
-                nextPlayerShapeV2 = rollNextShapeV2(playerShape);
-                wallsUntilShift = 3;
-                sfxShift();
-                showBanner('SHAPE SHIFT', SHAPES[playerShape].label, SHAPES[playerShape].color, 1.25);
-              }
-            }
-
+            addParticles(p.x, p.y, '#7dd3fc', 20, 240);
+            addFloatText(`TUNNEL +${bonus}`, '#7dd3fc', p.x, p.y - 44);
             updateHUD();
-          } else if (hasShield) {
-            // Shield absorbs the crash!
-            hasShield = false;
-            shieldProgress = 0;
-            streak = 0;
-            feverActive = false;
-            w.hit = true;
-            autoSlowTimer = Math.max(autoSlowTimer, 1.15);
-            sfxShieldBreak();
-            triggerShake(0.24, 9);
-            const p = project(playerX, 0.38, PLAYER_Z);
-            addParticles(p.x, p.y, '#22d3ee', 28, 290);
-            addFloatText('SHIELD SAVED!', '#22d3ee', p.x, p.y - 42);
-            updateHUD();
+          } else if (!isPlayerMatchedToWall(w)) {
+            w.graceTimer += dt;
+            if (w.graceTimer >= GRACE_WINDOW_SEC) {
+              if (handleWallCrash(w, 'Broke formation inside a Tunnel!')) return;
+            }
           } else {
-            w.hit = true;
-            endGame(failReason);
-            return;
+            w.graceTimer = 0;
+          }
+          continue;
+        }
+
+        // Front crossing or active grace window
+        const crossedNow = !w.passed && prevZ >= PLAYER_Z && w.z <= PLAYER_Z;
+        const inGrace = !w.passed && w.graceTimer > 0;
+
+        if (crossedNow || inGrace) {
+          if (isPlayerMatchedToWall(w)) {
+            const wasGrace = inGrace;
+            w.passed = true;
+            w.graceTimer = 0;
+            if (w.tunnel) {
+              w.tunnelEntered = true;
+              activeTunnel = w;
+            }
+            handleWallPass(w, wasGrace);
+          } else {
+            w.graceTimer += dt;
+            if (w.graceTimer >= GRACE_WINDOW_SEC) {
+              w.passed = true;
+              w.graceTimer = 0;
+              if (handleWallCrash(w, getWallFailReason(w))) return;
+            }
           }
         }
       }
 
-      walls = walls.filter((w) => w.z > 0.65);
+      walls = walls.filter((w) => !w.shattered && (w.z + (w.tunnelDepth || 0)) > 0.65);
       spawnNextWall();
 
-      // Keep Focus & speed readout live during active slow-mo
-      if (focusUnlocked || autoSlowTimer > 0) {
+      // Keep Focus, Boost, Magnet, Phase & speed readout live
+      if (focusUnlocked || autoSlowTimer > 0 || magnetTimer > 0 || phaseAuraTimer > 0 || boostHeld) {
         updateHUD();
       }
     }
@@ -2308,6 +3138,86 @@
     e.preventDefault();
     ensureAudio();
     toggleFocus();
+  });
+
+  burstBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    ensureAudio();
+    triggerFocusBurst();
+  });
+
+  const setBoost = (active) => {
+    if (state !== 'playing') {
+      boostHeld = false;
+      return;
+    }
+    if (boostHeld !== active) {
+      boostHeld = active;
+      if (active && focusActive) {
+        focusActive = false;
+        sfxFocusToggle(false);
+      }
+      updateHUD();
+    }
+  };
+
+  boostBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    ensureAudio();
+    setBoost(true);
+  });
+  boostBtn.addEventListener('pointerup', () => setBoost(false));
+  boostBtn.addEventListener('pointercancel', () => setBoost(false));
+  boostBtn.addEventListener('pointerleave', () => setBoost(false));
+
+  actSelectButtons.forEach((btn) => {
+    const actNum = Number(btn.dataset.startAct);
+    const showActHelp = () => {
+      const maxAct = loadMaxAct(currentMode);
+      if (mods.daily && actNum > 1) {
+        setRunOptionsHelp(`<strong>ACT ${actNum} locked in Daily:</strong> Daily Runs always start at Act 1.`);
+      } else if (actNum > maxAct) {
+        setRunOptionsHelp(`<strong>ACT ${actNum} locked:</strong> Reach Act ${actNum} in ${meta().name} to unlock practice start.`);
+      } else {
+        setRunOptionsHelp(ACT_DESCRIPTIONS[actNum]);
+      }
+    };
+    btn.addEventListener('mouseenter', showActHelp);
+    btn.addEventListener('focus', showActHelp);
+    btn.addEventListener('mouseleave', () => setRunOptionsHelp());
+    btn.addEventListener('blur', () => setRunOptionsHelp());
+    btn.addEventListener('click', () => {
+      if (actNum <= loadMaxAct(currentMode) && !(mods.daily && actNum > 1)) {
+        startAct = actNum;
+        refreshRunOptionsUI();
+        setRunOptionsHelp(ACT_DESCRIPTIONS[actNum]);
+      } else {
+        showActHelp();
+      }
+    });
+  });
+
+  modToggleButtons.forEach((btn) => {
+    const key = btn.dataset.mod;
+    const showModHelp = () => setRunOptionsHelp(MOD_DESCRIPTIONS[key]);
+    btn.addEventListener('mouseenter', showModHelp);
+    btn.addEventListener('focus', showModHelp);
+    btn.addEventListener('mouseleave', () => setRunOptionsHelp());
+    btn.addEventListener('blur', () => setRunOptionsHelp());
+    btn.addEventListener('click', () => {
+      if (!(key in mods)) return;
+      mods[key] = !mods[key];
+      if (mods.daily) startAct = 1;
+      best = loadBest(currentMode, mods.daily);
+      refreshRunOptionsUI();
+      setRunOptionsHelp(MOD_DESCRIPTIONS[key]);
+      refreshModeCardBests();
+      updateHUD();
+    });
+  });
+
+  window.addEventListener('blur', () => {
+    boostHeld = false;
   });
 
   muteBtn.addEventListener('click', () => {
@@ -2448,6 +3358,20 @@
       return;
     }
 
+    // Focus Burst wall shatter (Q)
+    if (key === 'q') {
+      e.preventDefault();
+      triggerFocusBurst();
+      return;
+    }
+
+    // Boost / Rush hold (ArrowUp or W)
+    if (e.key === 'ArrowUp' || key === 'w') {
+      e.preventDefault();
+      setBoost(true);
+      return;
+    }
+
     if (currentMode === 'v2') {
       const directLane = { '1': 0, 'a': 0, '2': 1, 's': 1, '3': 2, 'd': 2, '4': 3, 'f': 3 };
       if (key in directLane) {
@@ -2498,6 +3422,13 @@
         setTimeout(() => btn.classList.remove('pressed'), 100);
         setPlayerShape(targetShape);
       }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    const key = e.key.toLowerCase();
+    if (e.key === 'ArrowUp' || key === 'w') {
+      setBoost(false);
     }
   });
 

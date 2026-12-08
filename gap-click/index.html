@@ -55,27 +55,45 @@
     <main class="stage-wrap" id="stage-wrap">
       <canvas id="game-canvas" width="760" height="460"></canvas>
 
-      <!-- Slow-Mo / Fever / Shadow Vignettes -->
+      <!-- Slow-Mo / Fever / Shadow / Boost Vignettes -->
       <div id="slowmo-vignette" class="slowmo-vignette hidden"></div>
       <div id="fever-vignette" class="fever-vignette hidden"></div>
       <div id="shadow-vignette" class="shadow-vignette hidden"></div>
+      <div id="boost-vignette" class="boost-vignette hidden"></div>
 
       <!-- Progressive In-Stage HUD Pills -->
       <div class="stage-hud-left" id="stage-hud-left">
         <div id="phase-pill" class="stage-pill phase-pill hidden">ACT 1 • CORE FLOW</div>
+        <div id="mod-pill" class="stage-pill mod-pill hidden">DAILY</div>
         <div id="wave-pill" class="stage-pill wave-pill hidden">WAVE</div>
         <div id="streak-pill" class="stage-pill streak-pill hidden">STREAK 3</div>
         <div id="shield-pill" class="stage-pill shield-pill hidden">🛡 SHIELD</div>
+        <div id="ghost-pill" class="stage-pill ghost-pill hidden">👻 PHASE</div>
+        <div id="magnet-pill" class="stage-pill magnet-pill hidden">🧲 MAGNET</div>
       </div>
 
-      <!-- Focus (Manual Slow-Mo) Control — Progressive Disclosure (Act 3+) -->
-      <button id="focus-btn" class="focus-btn hidden" type="button" aria-label="Activate Focus Slow-Mo (Space or Shift)">
-        <span class="focus-fill" id="focus-fill"></span>
-        <span class="focus-content">
-          <span class="focus-label">FOCUS</span>
-          <span class="focus-key">SPACE</span>
-        </span>
-      </button>
+      <!-- Right-Side Action Controls (Focus, Focus Burst, Boost) -->
+      <div class="stage-hud-right" id="stage-hud-right">
+        <button id="focus-btn" class="focus-btn hidden" type="button" aria-label="Activate Focus Slow-Mo (Space or Shift)">
+          <span class="focus-fill" id="focus-fill"></span>
+          <span class="focus-content">
+            <span class="focus-label">FOCUS</span>
+            <span class="focus-key">SPACE</span>
+          </span>
+        </button>
+        <button id="burst-btn" class="burst-btn hidden" type="button" aria-label="Trigger Focus Burst Wall Shatter (Q)">
+          <span class="focus-content">
+            <span class="focus-label">💥 BURST</span>
+            <span class="focus-key">Q</span>
+          </span>
+        </button>
+        <button id="boost-btn" class="boost-btn hidden" type="button" aria-label="Hold to Boost Speed (W or Up Arrow)">
+          <span class="focus-content">
+            <span class="focus-label">⚡ BOOST</span>
+            <span class="focus-key">↑ / W</span>
+          </span>
+        </button>
+      </div>
 
       <!-- Resume Countdown -->
       <div id="countdown-overlay" class="countdown-overlay hidden">
@@ -145,7 +163,7 @@
                 <circle cx="90" cy="60" r="8" fill="#16213d" stroke="#38bdf8" stroke-width="2.2" />
               </svg>
               <span class="mode-sub">1 lane, 1 shape/wall. Morph shape in time.</span>
-              <span class="mode-best">BEST: <em data-mode-best="v4">0</em></span>
+              <span class="mode-best">BEST: <em data-mode-best="v4">0</em> <span class="mode-medal" data-mode-medal="v4"></span></span>
             </button>
 
             <!-- v2: Lane Steer (Normal) -->
@@ -171,7 +189,7 @@
                 <polygon points="120,59 115,56 115,62" fill="#93c5fd" />
               </svg>
               <span class="mode-sub">Multi-hole walls. Steer into the matching hole.</span>
-              <span class="mode-best">BEST: <em data-mode-best="v2">0</em></span>
+              <span class="mode-best">BEST: <em data-mode-best="v2">0</em> <span class="mode-medal" data-mode-medal="v2"></span></span>
             </button>
 
             <!-- v3: Dual Shift (Hard) -->
@@ -195,8 +213,45 @@
                 <rect x="115" y="52" width="14" height="14" fill="#16213d" stroke="#4ade80" stroke-width="2.2" />
               </svg>
               <span class="mode-sub">3 lanes, 1 hole/wall. Steer AND morph shape.</span>
-              <span class="mode-best">BEST: <em data-mode-best="v3">0</em></span>
+              <span class="mode-best">BEST: <em data-mode-best="v3">0</em> <span class="mode-medal" data-mode-medal="v3"></span></span>
             </button>
+          </div>
+
+          <!-- Run Options: Act Select & Modifiers -->
+          <div class="run-options" id="run-options">
+            <div class="run-options-row">
+              <div class="opt-group" aria-label="Starting Act">
+                <span class="opt-label">START AT</span>
+                <div class="opt-pills" id="act-select-pills">
+                  <button type="button" class="opt-pill active" data-start-act="1">ACT 1</button>
+                  <button type="button" class="opt-pill locked-act" data-start-act="2">ACT 2</button>
+                  <button type="button" class="opt-pill locked-act" data-start-act="3">ACT 3</button>
+                  <button type="button" class="opt-pill locked-act" data-start-act="4">ACT 4</button>
+                  <button type="button" class="opt-pill locked-act" data-start-act="5">ACT 5</button>
+                </div>
+              </div>
+              <div class="opt-group" aria-label="Run Modifiers">
+                <span class="opt-label">MODIFIERS</span>
+                <div class="opt-pills" id="mod-toggle-pills">
+                  <button type="button" class="opt-pill mod-daily" data-mod="daily">DAILY</button>
+                  <button type="button" class="opt-pill" data-mod="turbo">TURBO <small>+50%</small></button>
+                  <button type="button" class="opt-pill" data-mod="shadow">SHADOW <small>+50%</small></button>
+                  <button type="button" class="opt-pill" data-mod="ironman">IRONMAN <small>+50%</small></button>
+                </div>
+              </div>
+            </div>
+            <p class="run-options-help" id="run-options-help">
+              Standard ranked run from Wall 1 • Hover or toggle modifiers for extra challenge &amp; score
+            </p>
+          </div>
+
+          <!-- Run Missions Strip -->
+          <div class="missions-strip" id="missions-strip">
+            <div class="missions-head">
+              <span class="missions-title">MISSIONS</span>
+              <span class="missions-done" id="missions-done-count">0 DONE</span>
+            </div>
+            <div class="missions-list" id="missions-list"></div>
           </div>
 
           <div class="overlay-actions">
