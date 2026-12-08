@@ -323,6 +323,27 @@
     bannerTimer = duration;
   }
 
+  function initDemoForCurrentMode() {
+    hexUnlocked = false;
+    hexSlowTimer = 0;
+    activeLaneCount = currentMode === 'v4' ? 1 : 3;
+    playerLane = currentMode === 'v4' ? 0 : 1;
+    playerX = laneCenterX(playerLane, activeLaneCount);
+    playerShape = 'circle';
+    lastWallLane = -1;
+    lastWallShape = null;
+    particles = [];
+    floatTexts = [];
+
+    const spacing = meta().wallSpacing;
+    walls = [
+      createWall(10.5),
+      createWall(10.5 + spacing),
+      createWall(10.5 + spacing * 2),
+      createWall(10.5 + spacing * 3),
+    ];
+  }
+
   function selectMode(mode) {
     if (!MODE_META[mode]) return;
     currentMode = mode;
@@ -340,9 +361,11 @@
     modesBtn.textContent = `${meta().name} (${mode})`;
     overlayHint.innerHTML = meta().hint;
 
-    activeLaneCount = mode === 'v4' ? 1 : 3;
-    playerLane = mode === 'v4' ? 0 : 1;
-    playerX = laneCenterX(playerLane, activeLaneCount);
+    // Reset walls & player cleanly for the newly selected mode (fixes cross-mode wall mismatch crash)
+    if (state !== 'playing') {
+      state = 'idle';
+      initDemoForCurrentMode();
+    }
     updateHUD();
   }
 
@@ -495,7 +518,9 @@
     overlayScoreBox.classList.add('hidden');
     overlayDesc.classList.add('hidden');
     startBtn.textContent = 'PLAY';
+    initDemoForCurrentMode();
     refreshModeCardBests();
+    updateHUD();
     overlay.classList.remove('hidden');
   }
 
@@ -760,6 +785,10 @@
     ctx.fill();
 
     if (currentMode === 'v2') {
+      if (!Array.isArray(wall.holes)) {
+        ctx.restore();
+        return;
+      }
       // Multi-hole wall (v2)
       ctx.strokeStyle = 'rgba(130, 165, 240, 0.35)';
       ctx.lineWidth = 1.2;
@@ -815,6 +844,10 @@
         ctx.shadowBlur = 0;
       }
     } else {
+      if (!wall.shape || !SHAPES[wall.shape]) {
+        ctx.restore();
+        return;
+      }
       // Single-hole wall (v3: 3 lanes with 1 hole; v4: 1 lane with 1 centered hole)
       const holeColor = SHAPES[wall.shape].color;
       const lanes = currentMode === 'v3' ? 3 : 1;
@@ -878,9 +911,8 @@
   }
 
   function drawPlayerObject() {
-    if (state === 'idle') return;
-
     const info = SHAPES[playerShape];
+    if (!info) return;
     const baseHover = currentMode === 'v4' ? 0.42 : 0.34;
     const hoverY = baseHover + Math.sin(playerBounce) * 0.035;
     const pFloor = project(playerX, 0, PLAYER_Z);
@@ -968,7 +1000,7 @@
       }
     }
 
-    const worldSpeed = state === 'playing' ? getWorldSpeed() : 2.0;
+    const worldSpeed = state === 'playing' ? getWorldSpeed() : (state === 'idle' ? 3.2 : 0.8);
     trackScroll += worldSpeed * dt;
     playerBounce += dt * 5.2 * getSlowMoScale();
 
@@ -977,6 +1009,46 @@
     if (bannerTimer > 0) {
       bannerTimer -= dt;
       if (bannerTimer <= 0) unlockBanner.classList.add('hidden');
+    }
+
+    // Live auto-playing demo while on the mode select screen
+    if (state === 'idle') {
+      const targetX = laneCenterX(playerLane, activeLaneCount);
+      playerX += (targetX - playerX) * (1 - Math.exp(-14 * dt));
+
+      for (const w of walls) {
+        w.z -= worldSpeed * dt;
+      }
+
+      // Auto-steer / auto-morph for the nearest upcoming wall
+      const nextWall = walls
+        .filter((w) => w.z > PLAYER_Z + 0.2)
+        .sort((a, b) => a.z - b.z)[0];
+
+      if (nextWall && nextWall.z < 8.2) {
+        if (currentMode === 'v2' && Array.isArray(nextWall.holes)) {
+          const matchLane = nextWall.holes.indexOf(playerShape);
+          if (matchLane !== -1) playerLane = matchLane;
+        } else if (currentMode === 'v3' && nextWall.shape) {
+          playerLane = nextWall.lane;
+          if (playerShape !== nextWall.shape) {
+            playerShape = nextWall.shape;
+            morphPulse = 0.8;
+          }
+        } else if (currentMode === 'v4' && nextWall.shape) {
+          if (playerShape !== nextWall.shape) {
+            playerShape = nextWall.shape;
+            morphPulse = 0.8;
+          }
+        }
+      }
+
+      walls = walls.filter((w) => w.z > 0.65);
+      const spacing = meta().wallSpacing;
+      const farthestZ = walls.reduce((max, w) => Math.max(max, w.z), 0);
+      if (farthestZ < SPAWN_Z - spacing) {
+        walls.push(createWall(farthestZ + spacing));
+      }
     }
 
     if (state === 'playing') {
@@ -1109,11 +1181,11 @@
   }
 
   function loop(now) {
+    requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
     update(dt);
     render();
-    requestAnimationFrame(loop);
   }
 
   // Event listeners
