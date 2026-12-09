@@ -54,8 +54,11 @@
   const overlayHint = document.getElementById('overlay-hint');
   const modeGrid = document.getElementById('mode-grid');
   const startBtn = document.getElementById('start-btn');
+  const optionsBtn = document.getElementById('options-btn');
   const restartBtn = document.getElementById('restart-btn');
   const chooseTypeBtn = document.getElementById('choose-type-btn');
+  const titleEmblem = document.getElementById('title-emblem');
+  const nesCopyright = document.getElementById('nes-copyright');
   const unlockBanner = document.getElementById('unlock-banner');
   const bannerTag = document.getElementById('banner-tag');
   const bannerName = document.getElementById('banner-name');
@@ -70,6 +73,7 @@
   const shapeButtons = Array.from(document.querySelectorAll('.shape-btn'));
   const actSelectButtons = Array.from(document.querySelectorAll('[data-start-act]'));
   const modToggleButtons = Array.from(document.querySelectorAll('[data-mod]'));
+  const optRows = Array.from(document.querySelectorAll('[data-opt-row]'));
 
   // Canvas & Elevated 3D Camera constants
   const DESKTOP_W = 760;
@@ -95,26 +99,17 @@
     if (!rect.width || !rect.height) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const aspect = rect.width / rect.height;
+    W = Math.round(rect.width);
+    H = Math.round(rect.height);
+    CX = W / 2;
 
-    if (aspect >= 1.35) {
-      W = DESKTOP_W;
-      H = DESKTOP_H;
-      CX = W / 2;
-      FOCAL = DESKTOP_FOCAL;
-      HORIZON_Y = H * 0.21;
-    } else {
-      W = Math.round(rect.width);
-      H = Math.round(rect.height);
-      CX = W / 2;
-      const focalByW = (W * 0.86 * PLAYER_Z) / 3.3;
-      const focalByH = (H * 0.72 * PLAYER_Z) / CAM_Y;
-      FOCAL = Math.min(focalByW, focalByH);
-      const floorDrop = CAM_Y * (FOCAL / PLAYER_Z);
-      HORIZON_Y = Math.max(H * 0.18, Math.min(H * 0.36, H * 0.88 - floorDrop));
-    }
+    const focalByW = (W * 0.84 * PLAYER_Z) / 3.3;
+    const focalByH = (H * 0.72 * PLAYER_Z) / CAM_Y;
+    FOCAL = Math.min(focalByW, focalByH);
+    const floorDrop = CAM_Y * (FOCAL / PLAYER_Z);
+    HORIZON_Y = Math.max(H * 0.17, Math.min(H * 0.34, H * 0.87 - floorDrop));
 
-    uiScale = FOCAL / DESKTOP_FOCAL;
+    uiScale = Math.max(0.85, FOCAL / DESKTOP_FOCAL);
 
     const targetW = Math.round(W * dpr);
     const targetH = Math.round(H * dpr);
@@ -192,22 +187,22 @@
   const SHAPES = {
     circle: {
       label: 'CIRCLE',
-      color: '#38bdf8',
+      color: '#3cbcfc',
       svg: '<circle cx="16" cy="16" r="10" />',
     },
     triangle: {
       label: 'TRIANGLE',
-      color: '#fbbf24',
+      color: '#f8b800',
       svg: '<polygon points="16,5 27,25 5,25" />',
     },
     square: {
       label: 'SQUARE',
-      color: '#4ade80',
-      svg: '<rect x="7" y="7" width="18" height="18" rx="1.5" />',
+      color: '#58f898',
+      svg: '<rect x="7" y="7" width="18" height="18" />',
     },
     hexagon: {
       label: 'HEXAGON',
-      color: '#c084fc',
+      color: '#f85898',
       svg: '<polygon points="16,5 25.5,10.5 25.5,21.5 16,27 6.5,21.5 6.5,10.5" />',
     },
   };
@@ -262,7 +257,7 @@
   }
 
   const MEDAL_ORDER = ['bronze', 'silver', 'gold', 'platinum'];
-  const MEDAL_LABELS = { bronze: '● BRZ', silver: '● SLV', gold: '★ GLD', platinum: '◆ PLT' };
+  const MEDAL_LABELS = { bronze: 'BRZ', silver: 'SLV', gold: 'GLD', platinum: 'PLT' };
 
   function loadBestMedal(mode) {
     return localStorage.getItem(`oldbit_gap_click_medal_${mode}`) || '';
@@ -642,6 +637,9 @@
 
   // Game State
   let currentMode = 'v4'; // 'v2' | 'v3' | 'v4'
+  let optionsOpen = false;
+  let optRowIndex = 0; // 0..4 in Options sub-screen
+  let menuActionIndex = 0; // Keyboard cursor index across visible overlay action buttons
   let startAct = 1; // 1..5
   const mods = { daily: false, turbo: false, shadow: false, ironman: false };
   let state = 'idle'; // 'idle' | 'playing' | 'paused' | 'countdown' | 'gameover'
@@ -832,13 +830,13 @@
   }
 
   function getWaveLabel(type) {
-    if (type === 'burst') return '⚡ BURST WAVE';
-    if (type === 'tunnel') return 'Tunnel • HOLD SHAPE';
-    if (type === 'shift') return '⇄ SHIFT WAVE';
-    if (type === 'morph') return '◈ MORPH WAVE';
-    if (type === 'anti') return '≠ ANTI-WALL WAVE';
-    if (type === 'shadow') return '◐ SHADOW WAVE';
-    if (type === 'shadow_burst') return '◐⚡ SHADOW BURST';
+    if (type === 'burst') return 'BURST WAVE';
+    if (type === 'tunnel') return 'TUNNEL · HOLD';
+    if (type === 'shift') return 'SHIFT WAVE';
+    if (type === 'morph') return 'MORPH WAVE';
+    if (type === 'anti') return 'ANTI-WALL';
+    if (type === 'shadow') return 'SHADOW WAVE';
+    if (type === 'shadow_burst') return 'SHADOW BURST';
     return '';
   }
 
@@ -1189,6 +1187,36 @@
     if (runOptionsHelp) runOptionsHelp.innerHTML = html || getActiveRunSummaryHtml();
   }
 
+  function getVisibleActionButtons() {
+    return [startBtn, optionsBtn, restartBtn, chooseTypeBtn].filter(
+      (b) => b && !b.classList.contains('hidden')
+    );
+  }
+
+  function updateActionFocusUI() {
+    const btns = getVisibleActionButtons();
+    if (!btns.length) return;
+    menuActionIndex = ((menuActionIndex % btns.length) + btns.length) % btns.length;
+    [startBtn, optionsBtn, restartBtn, chooseTypeBtn].forEach((b) => {
+      if (b) b.classList.remove('menu-action-focused');
+    });
+    btns[menuActionIndex].classList.add('menu-action-focused');
+  }
+
+  function updateOptionsCursorUI() {
+    const keys = ['stage', 'daily', 'turbo', 'shadow', 'ironman'];
+    optRowIndex = ((optRowIndex % keys.length) + keys.length) % keys.length;
+    optRows.forEach((row, idx) => {
+      row.classList.toggle('opt-focused', idx === optRowIndex);
+    });
+    const k = keys[optRowIndex];
+    if (k === 'stage') {
+      setRunOptionsHelp(ACT_DESCRIPTIONS[startAct]);
+    } else {
+      setRunOptionsHelp(MOD_DESCRIPTIONS[k]);
+    }
+  }
+
   function refreshRunOptionsUI() {
     const maxAct = loadMaxAct(currentMode);
     if (startAct > maxAct) startAct = 1;
@@ -1204,10 +1232,16 @@
 
     modToggleButtons.forEach((btn) => {
       const key = btn.dataset.mod;
-      btn.classList.toggle('active', Boolean(mods[key]));
+      const isOn = Boolean(mods[key]);
+      btn.classList.toggle('active', isOn);
+      btn.textContent = isOn ? 'ON' : 'OFF';
     });
 
-    setRunOptionsHelp();
+    if (optionsOpen) {
+      updateOptionsCursorUI();
+    } else {
+      setRunOptionsHelp();
+    }
   }
 
   function initDemoForCurrentMode() {
@@ -1256,7 +1290,7 @@
     controlsBar.classList.remove('mode-v2', 'mode-v3', 'mode-v4');
     controlsBar.classList.add(`mode-${mode}`);
     stageWrap.classList.toggle('clickable', meta().clickableCanvas);
-    modesBtn.textContent = `${meta().name} (${meta().difficulty})`;
+    modesBtn.textContent = `${meta().name} · ${meta().difficulty}`;
     overlayHint.innerHTML = getModeHint();
 
     refreshRunOptionsUI();
@@ -1284,7 +1318,7 @@
       hudShapeName.style.color = info.color;
       hudShapeSvg.innerHTML = info.svg;
       hudShapeSvg.style.stroke = info.color;
-      shapePill.style.borderColor = info.color;
+      shapePill.style.borderLeftColor = info.color;
     }
 
     // v2 Shift countdown dots + next shape preview
@@ -1307,26 +1341,26 @@
 
     // Pause button visibility
     pauseBtn.classList.toggle('hidden', state !== 'playing' && state !== 'paused');
-    pauseBtn.textContent = state === 'paused' ? '▶' : '⏸';
+    pauseBtn.textContent = state === 'paused' ? 'GO' : 'II';
 
     // Progressive Stage HUD Pills
     const inRun = state === 'playing' || state === 'paused' || state === 'countdown';
     if (inRun) {
       const actInfo = getActInfo(wallsCleared);
-      phasePill.textContent = `${actInfo.label} (${wallsCleared})`;
+      phasePill.textContent = `ACT 0${actInfo.act} · ${String(wallsCleared).padStart(2, '0')}`;
       phasePill.classList.remove('hidden');
 
       const nearestSpecial = walls.find((w) => !w.passed && (w.finale || w.tunnel || w.anti || w.shadow || w.mutator));
       const activeWaveText = nearestSpecial
         ? (nearestSpecial.finale
-          ? `★ ACT ${currentAct} FINALE (${nearestSpecial.finaleIndex}/3)`
+          ? `FINALE ${nearestSpecial.finaleIndex}/3`
           : nearestSpecial.tunnel
-            ? '▬ TUNNEL • HOLD'
+            ? 'TUNNEL · HOLD'
             : nearestSpecial.anti
-              ? '≠ ANTI-WALL'
+              ? 'ANTI-WALL'
               : nearestSpecial.shadow
-                ? '◐ SHADOW WAVE'
-                : (nearestSpecial.mutator === 'shift' ? '⇄ SHIFT WAVE' : '◈ MORPH WAVE'))
+                ? 'SHADOW'
+                : (nearestSpecial.mutator === 'shift' ? 'SHIFT' : 'MORPH'))
         : (waveType !== 'normal' ? getWaveLabel(waveType) : '');
       wavePill.textContent = activeWaveText;
       wavePill.classList.toggle('hidden', !activeWaveText);
@@ -1334,24 +1368,24 @@
       // Active run modifiers / practice pill
       const modTags = [];
       if (mods.daily) modTags.push('DAILY');
-      if (!isRankedRun()) modTags.push(`PRACTICE A${startAct}`);
+      if (!isRankedRun()) modTags.push(`PRAC A${startAct}`);
       if (mods.turbo) modTags.push('TURBO');
       if (mods.shadow) modTags.push('SHADOW');
       if (mods.ironman) modTags.push('IRONMAN');
-      modPill.textContent = modTags.join(' • ');
+      modPill.textContent = modTags.join(' / ');
       modPill.classList.toggle('hidden', modTags.length === 0);
 
       streakPill.classList.remove('fever', 'overdrive', 'hyper');
       if (feverTier >= 4) {
-        streakPill.textContent = `⚡ HYPER 4x • ${streak}`;
+        streakPill.textContent = `4X HYPER · ${streak}`;
         streakPill.classList.add('hyper');
         streakPill.classList.remove('hidden');
       } else if (feverTier === 3) {
-        streakPill.textContent = `🔥 OVERDRIVE 3x • ${streak}`;
+        streakPill.textContent = `3X OVERDRIVE · ${streak}`;
         streakPill.classList.add('overdrive');
         streakPill.classList.remove('hidden');
       } else if (feverTier === 2) {
-        streakPill.textContent = `🔥 FEVER 2x • ${streak}`;
+        streakPill.textContent = `2X FEVER · ${streak}`;
         streakPill.classList.add('fever');
         streakPill.classList.remove('hidden');
       } else if (streak >= 3) {
@@ -1361,15 +1395,15 @@
         streakPill.classList.add('hidden');
       }
 
-      shieldPill.textContent = hasShield ? '🛡 SHIELD' : `🛡 SHARD ${shieldShards}/2`;
+      shieldPill.textContent = hasShield ? 'SHIELD READY' : `SHARD ${shieldShards}/2`;
       shieldPill.classList.toggle('hidden', !hasShield && shieldShards === 0);
 
       ghostPill.textContent = phaseAuraTimer > 0
-        ? `👻 PHASE ${phaseAuraTimer.toFixed(1)}s`
-        : `👻 PHASE ×${phaseCharges}`;
+        ? `PHASE ${phaseAuraTimer.toFixed(1)}S`
+        : `PHASE x${phaseCharges}`;
       ghostPill.classList.toggle('hidden', phaseCharges <= 0 && phaseAuraTimer <= 0);
 
-      magnetPill.textContent = `🧲 MAGNET ${Math.ceil(magnetTimer)}s`;
+      magnetPill.textContent = `MAGNET ${Math.ceil(magnetTimer)}S`;
       magnetPill.classList.toggle('hidden', magnetTimer <= 0);
     } else {
       phasePill.classList.add('hidden');
@@ -1541,13 +1575,13 @@
         saveBest(currentMode, best, mods.daily);
       }
       const p = project(0, meta().wallH * 0.5, target.z);
-      addParticles(p.x, p.y, '#f472b6', 34, 340);
-      addFloatText(`💥 BURST +${pts}`, '#f472b6', p.x, p.y - 24);
+      addParticles(p.x, p.y, '#ff2a85', 34, 340);
+      addFloatText(`BURST +${pts}`, '#ff2a85', p.x, p.y - 24);
       checkActTransitions();
     } else {
-      addFloatText('💥 PHASE BURST!', '#f472b6', CX, H * 0.5);
+      addFloatText('PHASE BURST', '#ff2a85', CX, H * 0.5);
     }
-    showBanner('FOCUS BURST', 'WALL SHATTERED + PHASE', '#f472b6', 1.4);
+    showBanner('FOCUS BURST', 'SHATTERED + PHASE', '#ff2a85', 1.4);
     updateHUD();
   }
 
@@ -1608,8 +1642,37 @@
     }
   }
 
+  function applyMenuSubScreen() {
+    if (state !== 'idle') return;
+    menuActionIndex = 0;
+    if (optionsOpen) {
+      overlayKicker.textContent = 'STAGE SELECT & MODS';
+      overlayTitle.textContent = 'OPTIONS';
+      titleEmblem.classList.add('hidden');
+      modeGrid.classList.add('hidden');
+      runOptions.classList.remove('hidden');
+      missionsStrip.classList.remove('hidden');
+      nesCopyright.classList.add('hidden');
+      optionsBtn.textContent = '< BACK';
+      overlayHint.innerHTML = '&uarr;&darr; ROW &middot; &larr;&rarr; CHANGE &middot; ESC BACK';
+      updateOptionsCursorUI();
+    } else {
+      overlayKicker.textContent = '1-PLAYER ACTION';
+      overlayTitle.textContent = 'GAP CLICK';
+      titleEmblem.classList.remove('hidden');
+      modeGrid.classList.remove('hidden');
+      runOptions.classList.add('hidden');
+      missionsStrip.classList.add('hidden');
+      nesCopyright.classList.remove('hidden');
+      optionsBtn.textContent = 'OPTIONS';
+      overlayHint.innerHTML = '&uarr;&darr; MODE &middot; &larr;&rarr; MENU &middot; ENTER GO &middot; O OPTIONS &middot; M SFX';
+    }
+    updateActionFocusUI();
+  }
+
   function openModeMenu() {
     state = 'idle';
+    optionsOpen = false;
     autoSlowTimer = 0;
     focusActive = false;
     boostHeld = false;
@@ -1620,22 +1683,19 @@
     refillCompletedMissions();
     countdownOverlay.classList.add('hidden');
     unlockBanner.classList.add('hidden');
-    overlayKicker.textContent = 'CHOOSE GAME TYPE';
-    overlayTitle.textContent = 'GAP CLICK';
     overlayBadges.classList.add('hidden');
     overlayScoreBox.classList.add('hidden');
     overlayDesc.classList.add('hidden');
-    modeGrid.classList.remove('hidden');
-    runOptions.classList.remove('hidden');
-    missionsStrip.classList.remove('hidden');
+    optionsBtn.classList.remove('hidden');
     restartBtn.classList.add('hidden');
     chooseTypeBtn.classList.add('hidden');
-    startBtn.textContent = 'PLAY';
+    startBtn.textContent = 'PRESS START';
     overlayHint.innerHTML = getModeHint();
     initDemoForCurrentMode();
     refreshRunOptionsUI();
     refreshModeCardBests();
     renderMissionsUI();
+    applyMenuSubScreen();
     updateHUD();
     overlay.classList.remove('hidden');
   }
@@ -1643,22 +1703,28 @@
   function pauseGame() {
     if (state !== 'playing') return;
     state = 'paused';
+    optionsOpen = false;
     boostHeld = false;
-    overlayKicker.textContent = `PAUSED • ${meta().name}`;
+    overlayKicker.textContent = `PAUSED · ${meta().name}`;
     overlayTitle.textContent = 'PAUSED';
-    overlayDesc.textContent = `Act ${currentAct} • ${wallsCleared} walls cleared • Score ${score}`;
+    overlayDesc.textContent = `ACT ${currentAct} · WALLS ${wallsCleared} · SCORE ${score}`;
     overlayDesc.classList.remove('hidden');
     overlayBadges.classList.add('hidden');
     overlayScoreBox.classList.add('hidden');
     modeGrid.classList.add('hidden');
     runOptions.classList.add('hidden');
     missionsStrip.classList.add('hidden');
+    titleEmblem.classList.add('hidden');
+    nesCopyright.classList.add('hidden');
+    optionsBtn.classList.add('hidden');
     restartBtn.classList.remove('hidden');
     chooseTypeBtn.classList.remove('hidden');
     startBtn.textContent = 'RESUME';
+    menuActionIndex = 0;
+    updateActionFocusUI();
     overlayHint.innerHTML = isTouchDevice()
-      ? 'Tap RESUME to continue after a 3-2-1 countdown'
-      : 'Press <kbd>Space</kbd> / <kbd>Esc</kbd> / <kbd>P</kbd> to resume';
+      ? 'TAP RESUME TO CONTINUE'
+      : '&larr;&rarr; SELECT &middot; ENTER CONFIRM &middot; ESC RESUME';
     overlay.classList.remove('hidden');
     updateHUD();
   }
@@ -1764,10 +1830,10 @@
   }
 
   function getMedalForWalls(cleared) {
-    if (cleared >= 100) return { label: '◆ PLATINUM', cls: 'platinum' };
-    if (cleared >= 60) return { label: '★ GOLD', cls: 'gold' };
-    if (cleared >= 40) return { label: '● SILVER', cls: 'silver' };
-    if (cleared >= 20) return { label: '● BRONZE', cls: 'bronze' };
+    if (cleared >= 100) return { label: 'PLATINUM', cls: 'platinum' };
+    if (cleared >= 60) return { label: 'GOLD', cls: 'gold' };
+    if (cleared >= 40) return { label: 'SILVER', cls: 'silver' };
+    if (cleared >= 20) return { label: 'BRONZE', cls: 'bronze' };
     return null;
   }
 
@@ -1821,12 +1887,17 @@
     modeGrid.classList.add('hidden');
     runOptions.classList.add('hidden');
     missionsStrip.classList.remove('hidden');
+    titleEmblem.classList.add('hidden');
+    nesCopyright.classList.add('hidden');
+    optionsBtn.classList.add('hidden');
     restartBtn.classList.add('hidden');
     chooseTypeBtn.classList.remove('hidden');
     startBtn.textContent = 'RETRY';
+    menuActionIndex = 0;
+    updateActionFocusUI();
     overlayHint.innerHTML = isTouchDevice()
-      ? 'Tap RETRY to play again or CHOOSE TYPE to switch mode'
-      : 'Press <kbd>Space</kbd> / <kbd>Enter</kbd> to retry &nbsp;•&nbsp; <kbd>Esc</kbd> to choose type';
+      ? 'TAP RETRY OR TITLE'
+      : '&larr;&rarr; SELECT &middot; ENTER CONFIRM &middot; ESC TITLE';
 
     setTimeout(() => {
       if (state === 'gameover') {
@@ -1913,26 +1984,17 @@
     const tw = meta().trackW;
     const isSlow = getSlowMoScale() < 0.92;
 
-    const sky = ctx.createLinearGradient(0, 0, 0, HORIZON_Y + 40);
-    sky.addColorStop(0, '#070a14');
-    sky.addColorStop(1, isSlow ? '#1d1638' : feverActive ? '#261c14' : '#151e38');
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, W, HORIZON_Y + 40);
+    // Stark matte obsidian void
+    ctx.fillStyle = '#070709';
+    ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#070a12';
-    ctx.fillRect(0, HORIZON_Y + 40, W, H - HORIZON_Y);
-
-    const glow = ctx.createLinearGradient(0, HORIZON_Y - 12, 0, HORIZON_Y + 18);
-    const glowColor = isSlow
-      ? 'rgba(192, 132, 252, 0.35)'
+    // Subtle crisp horizon scanline
+    ctx.fillStyle = isSlow
+      ? 'rgba(255, 42, 133, 0.28)'
       : feverActive
-        ? 'rgba(251, 191, 36, 0.35)'
-        : 'rgba(56, 189, 248, 0.25)';
-    glow.addColorStop(0, 'rgba(56, 189, 248, 0)');
-    glow.addColorStop(0.5, glowColor);
-    glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, HORIZON_Y - 12, W, 30);
+        ? 'rgba(255, 176, 0, 0.25)'
+        : 'rgba(242, 240, 234, 0.14)';
+    ctx.fillRect(0, HORIZON_Y, W, 1);
 
     const nearL = project(-tw / 2, 0, 1.4);
     const nearR = project(tw / 2, 0, 1.4);
@@ -1940,8 +2002,8 @@
     const farR = project(tw / 2, 0, SPAWN_Z);
 
     const trackGrad = ctx.createLinearGradient(0, farL.y, 0, nearL.y);
-    trackGrad.addColorStop(0, '#0e1426');
-    trackGrad.addColorStop(1, '#1a2440');
+    trackGrad.addColorStop(0, '#0b0b0e');
+    trackGrad.addColorStop(1, '#141418');
     ctx.fillStyle = trackGrad;
     ctx.beginPath();
     ctx.moveTo(farL.x, farL.y);
@@ -1962,7 +2024,7 @@
       const n2 = project(lx2, 0, 1.5);
 
       ctx.save();
-      ctx.globalAlpha = 0.11;
+      ctx.globalAlpha = 0.08;
       ctx.fillStyle = SHAPES[playerShape].color;
       ctx.beginPath();
       ctx.moveTo(f1.x, f1.y);
@@ -1975,8 +2037,8 @@
     }
 
     // Scrolling horizontal grid lines
-    ctx.strokeStyle = feverActive ? 'rgba(251, 191, 36, 0.22)' : 'rgba(100, 130, 200, 0.2)';
-    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = feverActive ? 'rgba(255, 176, 0, 0.2)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1;
     const gridSpacing = 2.3;
     const offset = trackScroll % gridSpacing;
     for (let z = 1.7 + (gridSpacing - offset); z < SPAWN_Z; z += gridSpacing) {
@@ -1996,9 +2058,9 @@
       const pNear = project(x, 0, 1.4);
       const isEdge = i === 0 || i === activeLaneCount;
       ctx.strokeStyle = isEdge
-        ? (feverActive ? 'rgba(251, 191, 36, 0.78)' : 'rgba(96, 165, 250, 0.58)')
-        : 'rgba(120, 150, 220, 0.28)';
-      ctx.lineWidth = isEdge ? 2.5 : 1.5;
+        ? (feverActive ? 'rgba(255, 176, 0, 0.65)' : 'rgba(242, 240, 234, 0.32)')
+        : 'rgba(255, 255, 255, 0.1)';
+      ctx.lineWidth = isEdge ? 1.8 : 1;
       ctx.beginPath();
       ctx.moveTo(pFar.x, pFar.y);
       ctx.lineTo(pNear.x, pNear.y);
@@ -2008,7 +2070,7 @@
     // Painted lane numbers for v2
     if (currentMode === 'v2') {
       ctx.save();
-      ctx.font = `800 ${Math.max(11, Math.round(15 * uiScale))}px ui-monospace, monospace`;
+      ctx.font = `700 ${Math.max(11, Math.round(14 * uiScale))}px ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let i = 0; i < activeLaneCount; i++) {
@@ -2017,7 +2079,7 @@
         ctx.fillStyle =
           i === playerLane && state === 'playing'
             ? SHAPES[playerShape].color
-            : 'rgba(148, 163, 204, 0.45)';
+            : 'rgba(124, 123, 120, 0.45)';
         ctx.fillText(String(i + 1), p.x, p.y);
       }
       ctx.restore();
@@ -2064,35 +2126,29 @@
       ctx.setLineDash([]);
     } else {
       const palette = {
-        score: { fill: '#fde047', glow: '#fbbf24', tag: '+' },
-        phase: { fill: '#c4b5fd', glow: '#a78bfa', tag: '👻' },
-        magnet: { fill: '#6ee7b7', glow: '#34d399', tag: '🧲' },
-        shard: { fill: '#67e8f9', glow: '#22d3ee', tag: '🛡' },
-      }[orb.kind] || { fill: '#fde047', glow: '#fbbf24', tag: '+' };
+        score: { fill: '#ffb000', stroke: '#ffe08a', tag: '+' },
+        phase: { fill: '#b794f4', stroke: '#ede9fe', tag: 'P' },
+        magnet: { fill: '#00e676', stroke: '#bbf7d0', tag: 'M' },
+        shard: { fill: '#00e0ff', stroke: '#cffafe', tag: 'S' },
+      }[orb.kind] || { fill: '#ffb000', stroke: '#ffe08a', tag: '+' };
 
-      ctx.shadowColor = palette.glow;
-      ctx.shadowBlur = 16;
-      ctx.fillStyle = palette.fill;
+      ctx.fillStyle = '#0c0c0f';
+      ctx.strokeStyle = palette.fill;
+      ctx.lineWidth = Math.max(1.6, r * 0.16);
       ctx.beginPath();
-      ctx.moveTo(p.x, p.y - r * 1.18);
-      ctx.lineTo(p.x + r * 0.92, p.y);
-      ctx.lineTo(p.x, p.y + r * 1.18);
-      ctx.lineTo(p.x - r * 0.92, p.y);
+      ctx.moveTo(p.x, p.y - r * 1.15);
+      ctx.lineTo(p.x + r * 0.9, p.y);
+      ctx.lineTo(p.x, p.y + r * 1.15);
+      ctx.lineTo(p.x - r * 0.9, p.y);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
 
-      ctx.shadowBlur = 0;
-      if (orb.kind === 'score') {
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r * 0.32, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.font = `900 ${Math.max(9, Math.round(r * 0.95))}px ui-monospace, monospace`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(palette.tag, p.x, p.y);
-      }
+      ctx.fillStyle = palette.fill;
+      ctx.font = `800 ${Math.max(9, Math.round(r * 0.9))}px ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(palette.tag, p.x, p.y + 0.5);
     }
 
     ctx.restore();
@@ -2134,20 +2190,20 @@
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 1. 3D Top roof face (elongated for Tunnels, gold-trimmed for Act Finale)
+    // 1. 3D Top roof face (matte charcoal / hardware palette)
     const topGrad = ctx.createLinearGradient(0, bTL.y, 0, fTL.y);
     if (wall.finale) {
-      topGrad.addColorStop(0, '#5c3c16');
-      topGrad.addColorStop(1, '#3b2410');
+      topGrad.addColorStop(0, '#3a2a0a');
+      topGrad.addColorStop(1, '#241a06');
     } else if (wall.anti) {
-      topGrad.addColorStop(0, '#4c1d2b');
-      topGrad.addColorStop(1, '#2b121b');
+      topGrad.addColorStop(0, '#361216');
+      topGrad.addColorStop(1, '#1f0b0d');
     } else if (wall.tunnel) {
-      topGrad.addColorStop(0, '#1e3a5f');
-      topGrad.addColorStop(1, '#172844');
+      topGrad.addColorStop(0, '#14262e');
+      topGrad.addColorStop(1, '#0e191f');
     } else {
-      topGrad.addColorStop(0, wall.shadow ? '#2b3245' : '#334470');
-      topGrad.addColorStop(1, wall.shadow ? '#1b2030' : '#263459');
+      topGrad.addColorStop(0, wall.shadow ? '#222226' : '#232329');
+      topGrad.addColorStop(1, wall.shadow ? '#161619' : '#18181d');
     }
     ctx.fillStyle = topGrad;
     ctx.beginPath();
@@ -2196,14 +2252,14 @@
       }
 
       const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
-      frontGrad.addColorStop(0, wall.anti ? '#2f1622' : wall.shadow ? '#1a1f2e' : '#222f52');
-      frontGrad.addColorStop(1, wall.anti ? '#190b12' : wall.shadow ? '#0f131f' : '#141c33');
+      frontGrad.addColorStop(0, wall.anti ? '#261014' : '#18181d');
+      frontGrad.addColorStop(1, wall.anti ? '#14080a' : '#0f0f13');
       ctx.fillStyle = frontGrad;
       ctx.fill('evenodd');
 
       // Panel dividers
       const laneW = tw / wall.laneCount;
-      ctx.strokeStyle = 'rgba(100, 130, 200, 0.28)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.lineWidth = 1;
       for (let i = 1; i < wall.laneCount; i++) {
         const dx = -tw / 2 + laneW * i;
@@ -2216,16 +2272,16 @@
       }
 
       ctx.strokeStyle = wall.hit
-        ? '#fb7185'
+        ? '#ff3333'
         : wall.finale
-          ? '#fbbf24'
+          ? '#ffb000'
           : wall.anti
-            ? '#fb7185'
+            ? '#ff3333'
             : wall.wildcard
               ? getRainbowColor()
               : matched
-                ? '#93c5fd'
-                : '#4a6099';
+                ? '#f2f0ea'
+                : '#32323a';
       ctx.lineWidth = Math.max(1.2, (matched || wall.finale ? 3 : 2.2) * (PLAYER_Z / clampedFront));
       ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
 
@@ -2340,20 +2396,20 @@
       traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx, holeRadiusPx, wall.anti);
 
       const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
-      frontGrad.addColorStop(0, wall.anti ? '#2f1622' : wall.shadow ? '#1a1f2e' : '#222f52');
-      frontGrad.addColorStop(1, wall.anti ? '#190b12' : wall.shadow ? '#0f131f' : '#141c33');
+      frontGrad.addColorStop(0, wall.anti ? '#261014' : '#18181d');
+      frontGrad.addColorStop(1, wall.anti ? '#14080a' : '#0f0f13');
       ctx.fillStyle = frontGrad;
       ctx.fill('evenodd');
 
       ctx.strokeStyle = wall.hit
-        ? '#fb7185'
+        ? '#ff3333'
         : wall.finale
-          ? '#fbbf24'
+          ? '#ffb000'
           : wall.wildcard
             ? holeColor
             : matched
               ? holeColor
-              : '#4a6099';
+              : '#32323a';
       ctx.lineWidth = Math.max(1.2, (matched || wall.finale ? 3.2 : 2.3) * (PLAYER_Z / clampedFront));
       ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
 
@@ -2414,22 +2470,20 @@
     if (isNearest && clampedFront < 18 && (wall.tunnel || wall.finale)) {
       const pTop = project(0, wh + 0.18, clampedFront);
       const fontSize = Math.max(10, Math.min(16, Math.round(12 * (PLAYER_Z / clampedFront) * 1.45)));
-      const label = wall.finale ? `★ FINALE ${wall.finaleIndex}/3` : 'HOLD TUNNEL';
-      const accent = wall.finale ? '#fbbf24' : '#7dd3fc';
-      ctx.font = `900 ${fontSize}px ui-monospace, monospace`;
+      const label = wall.finale ? `FINALE ${wall.finaleIndex}/3` : 'HOLD TUNNEL';
+      const accent = wall.finale ? '#ffb000' : '#00e0ff';
+      ctx.font = `800 ${fontSize}px ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const padX = Math.round(fontSize * 0.55);
-      const padY = Math.round(fontSize * 0.3);
+      const padX = Math.round(fontSize * 0.5);
+      const padY = Math.round(fontSize * 0.28);
       const boxW = ctx.measureText(label).width + padX * 2;
       const boxH = fontSize + padY * 2;
-      ctx.fillStyle = 'rgba(10, 14, 26, 0.82)';
+      ctx.fillStyle = 'rgba(10, 10, 13, 0.92)';
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.roundRect(pTop.x - boxW / 2, pTop.y - boxH / 2, boxW, boxH, 5);
-      ctx.fill();
-      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillRect(pTop.x - boxW / 2, pTop.y - boxH / 2, boxW, boxH);
+      ctx.strokeRect(pTop.x - boxW / 2, pTop.y - boxH / 2, boxW, boxH);
       ctx.fillStyle = accent;
       ctx.fillText(label, pTop.x, pTop.y + 0.5);
     }
@@ -2728,20 +2782,20 @@
             if (orb.kind === 'phase') {
               phaseCharges = Math.min(3, phaseCharges + 1);
               sfxPhaseSave();
-              addParticles(p.x, p.y, '#c4b5fd', 18, 240);
-              addFloatText('👻 +1 PHASE!', '#c4b5fd', p.x, p.y - 30);
+              addParticles(p.x, p.y, '#b794f4', 18, 240);
+              addFloatText('+1 PHASE', '#b794f4', p.x, p.y - 30);
             } else if (orb.kind === 'magnet') {
               magnetTimer = Math.max(magnetTimer, MAGNET_DURATION);
               sfxOrb();
-              addParticles(p.x, p.y, '#34d399', 18, 240);
-              addFloatText('🧲 MAGNET 10s!', '#34d399', p.x, p.y - 30);
+              addParticles(p.x, p.y, '#00e676', 18, 240);
+              addFloatText('MAGNET 10S', '#00e676', p.x, p.y - 30);
             } else if (orb.kind === 'shard') {
               if (hasShield) {
                 const pts = Math.round(5 * feverTier * modMult);
                 score += pts;
                 sfxOrb();
-                addParticles(p.x, p.y, '#67e8f9', 18, 240);
-                addFloatText(`🛡 +${pts} BONUS!`, '#67e8f9', p.x, p.y - 30);
+                addParticles(p.x, p.y, '#00e0ff', 18, 240);
+                addFloatText(`SHIELD +${pts}`, '#00e0ff', p.x, p.y - 30);
               } else {
                 shieldShards += 1;
                 if (shieldShards >= 2) {
@@ -2749,12 +2803,12 @@
                   hasShield = true;
                   shieldPulse = 1;
                   sfxShieldGain();
-                  addParticles(p.x, p.y, '#22d3ee', 24, 260);
-                  addFloatText('🛡 SHIELD FULL!', '#22d3ee', p.x, p.y - 32);
+                  addParticles(p.x, p.y, '#00e0ff', 24, 260);
+                  addFloatText('SHIELD READY', '#00e0ff', p.x, p.y - 32);
                 } else {
                   sfxOrb();
-                  addParticles(p.x, p.y, '#67e8f9', 16, 220);
-                  addFloatText('🛡 SHARD 1/2!', '#67e8f9', p.x, p.y - 30);
+                  addParticles(p.x, p.y, '#00e0ff', 16, 220);
+                  addFloatText('SHARD 1/2', '#00e0ff', p.x, p.y - 30);
                 }
               }
             } else {
@@ -2764,9 +2818,9 @@
                 focusCharge = Math.min(100, focusCharge + 22);
               }
               sfxOrb();
-              const col = orb.kind === 'pulse' && orb.shape ? SHAPES[orb.shape].color : '#fde047';
+              const col = orb.kind === 'pulse' && orb.shape ? SHAPES[orb.shape].color : '#ffb000';
               addParticles(p.x, p.y, col, 18, 230);
-              addFloatText(orb.kind === 'pulse' ? `+${pts} PULSE!` : `+${pts} ORB!`, col, p.x, p.y - 30);
+              addFloatText(orb.kind === 'pulse' ? `PULSE +${pts}` : `ORB +${pts}`, col, p.x, p.y - 30);
             }
 
             if (isRankedRun() && score > best) {
@@ -2818,8 +2872,8 @@
           w.tunnelCleared = true;
           sfxPhaseSave();
           const p = project(playerX, 0.38, PLAYER_Z);
-          addParticles(p.x, p.y, '#c4b5fd', 24, 260);
-          addFloatText('👻 PHASED!', '#c4b5fd', p.x, p.y - 42);
+          addParticles(p.x, p.y, '#b794f4', 24, 260);
+          addFloatText('PHASED', '#b794f4', p.x, p.y - 42);
           updateHUD();
           return false;
         }
@@ -2928,7 +2982,7 @@
             shieldProgress = 0;
             shieldPulse = 1;
             sfxShieldGain();
-            addFloatText('🛡 SHIELD READY!', '#22d3ee', CX, H * 0.44);
+            addFloatText('SHIELD READY', '#00e0ff', CX, H * 0.44);
           }
         }
 
@@ -2939,13 +2993,13 @@
         addParticles(p.x, p.y, burstColor, w.wildcard ? 26 : 18, 240);
 
         if (w.wildcard) {
-          addFloatText(`WILDCARD +${gained}`, '#fde047', p.x, p.y - 40);
+          addFloatText(`WILDCARD +${gained}`, '#ffb000', p.x, p.y - 40);
         } else if (isBoosting) {
-          addFloatText(`⚡ RUSH +${gained}`, '#38bdf8', p.x, p.y - 40);
+          addFloatText(`RUSH +${gained}`, '#00e0ff', p.x, p.y - 40);
         } else if (isClutch) {
-          addFloatText(`CLUTCH +${gained}`, '#fbbf24', p.x, p.y - 40);
+          addFloatText(`CLUTCH +${gained}`, '#ffb000', p.x, p.y - 40);
         } else {
-          addFloatText(gained > 1 ? `FIT! +${gained}` : 'FIT!', SHAPES[playerShape].color, p.x, p.y - 38);
+          addFloatText(gained > 1 ? `FIT +${gained}` : 'FIT', SHAPES[playerShape].color, p.x, p.y - 38);
         }
 
         const prevHex = hexUnlocked;
@@ -3134,6 +3188,13 @@
     else startGame();
   });
 
+  optionsBtn.addEventListener('click', () => {
+    if (state !== 'idle') return;
+    optionsOpen = !optionsOpen;
+    sfxMove();
+    applyMenuSubScreen();
+  });
+
   focusBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     ensureAudio();
@@ -3222,7 +3283,7 @@
 
   muteBtn.addEventListener('click', () => {
     muted = !muted;
-    muteBtn.textContent = muted ? '🔇' : '🔊';
+    muteBtn.textContent = muted ? 'OFF' : 'SFX';
   });
 
   // Auto-pause when switching browser tabs during a run
@@ -3316,10 +3377,18 @@
     });
   });
 
-  // Keyboard controls
+  // Keyboard controls (100% keyboard-operable across Title, Options, Pause, Game Over, and Gameplay)
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     const key = e.key.toLowerCase();
+
+    // Global SFX Mute toggle (M)
+    if (key === 'm') {
+      e.preventDefault();
+      muted = !muted;
+      muteBtn.textContent = muted ? 'OFF' : 'SFX';
+      return;
+    }
 
     if (state === 'playing' && (e.key === 'Escape' || key === 'p')) {
       e.preventDefault();
@@ -3328,24 +3397,151 @@
     }
 
     if (state === 'paused') {
-      if (e.key === 'Escape' || key === 'p' || e.key === ' ' || e.key === 'Enter') {
+      if (e.key === 'Escape' || key === 'p') {
         e.preventDefault();
         resumeWithCountdown();
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || key === 'a' || key === 'w') {
+        e.preventDefault();
+        menuActionIndex -= 1;
+        sfxMove();
+        updateActionFocusUI();
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || key === 'd' || key === 's') {
+        e.preventDefault();
+        menuActionIndex += 1;
+        sfxMove();
+        updateActionFocusUI();
+        return;
+      }
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        const btns = getVisibleActionButtons();
+        if (btns[menuActionIndex]) btns[menuActionIndex].click();
+        return;
       }
       return;
     }
 
     if (state === 'countdown') return;
 
-    if (state === 'gameover' && e.key === 'Escape') {
-      e.preventDefault();
-      openModeMenu();
+    if (state === 'idle') {
+      if (optionsOpen) {
+        if (e.key === 'Escape' || e.key === 'Backspace' || key === 'o') {
+          e.preventDefault();
+          optionsOpen = false;
+          sfxMove();
+          applyMenuSubScreen();
+          return;
+        }
+        if (e.key === 'ArrowUp' || key === 'w') {
+          e.preventDefault();
+          optRowIndex -= 1;
+          sfxMove();
+          updateOptionsCursorUI();
+          return;
+        }
+        if (e.key === 'ArrowDown' || key === 's') {
+          e.preventDefault();
+          optRowIndex += 1;
+          sfxMove();
+          updateOptionsCursorUI();
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || key === 'a' || key === 'd' || e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          const dir = (e.key === 'ArrowLeft' || key === 'a') ? -1 : 1;
+          const keys = ['stage', 'daily', 'turbo', 'shadow', 'ironman'];
+          const activeKey = keys[optRowIndex];
+          if (activeKey === 'stage') {
+            const maxAct = mods.daily ? 1 : loadMaxAct(currentMode);
+            if (maxAct > 1) {
+              startAct = ((startAct - 1 + dir + maxAct) % maxAct) + 1;
+              sfxMove();
+              refreshRunOptionsUI();
+            }
+          } else {
+            mods[activeKey] = !mods[activeKey];
+            if (mods.daily) startAct = 1;
+            best = loadBest(currentMode, mods.daily);
+            sfxMorph();
+            refreshRunOptionsUI();
+            refreshModeCardBests();
+            updateHUD();
+          }
+          return;
+        }
+        return;
+      }
+
+      // Main NES Title Screen
+      if (e.key === 'ArrowUp' || key === 'w') {
+        e.preventDefault();
+        const order = ['v4', 'v2', 'v3'];
+        const idx = order.indexOf(currentMode);
+        sfxMove();
+        selectMode(order[(idx + order.length - 1) % order.length]);
+        return;
+      }
+      if (e.key === 'ArrowDown' || key === 's') {
+        e.preventDefault();
+        const order = ['v4', 'v2', 'v3'];
+        const idx = order.indexOf(currentMode);
+        sfxMove();
+        selectMode(order[(idx + 1) % order.length]);
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || key === 'a' || key === 'd') {
+        e.preventDefault();
+        menuActionIndex += (e.key === 'ArrowLeft' || key === 'a') ? -1 : 1;
+        sfxMove();
+        updateActionFocusUI();
+        return;
+      }
+      if (key === 'o') {
+        e.preventDefault();
+        optionsOpen = true;
+        sfxMove();
+        applyMenuSubScreen();
+        return;
+      }
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        const btns = getVisibleActionButtons();
+        if (btns[menuActionIndex]) btns[menuActionIndex].click();
+        return;
+      }
       return;
     }
 
-    if (state !== 'playing' && (e.key === ' ' || e.key === 'Enter')) {
-      e.preventDefault();
-      startGame();
+    if (state === 'gameover') {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        openModeMenu();
+        return;
+      }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || key === 'a' || key === 'w') {
+        e.preventDefault();
+        menuActionIndex -= 1;
+        sfxMove();
+        updateActionFocusUI();
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || key === 'd' || key === 's') {
+        e.preventDefault();
+        menuActionIndex += 1;
+        sfxMove();
+        updateActionFocusUI();
+        return;
+      }
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        const btns = getVisibleActionButtons();
+        if (btns[menuActionIndex]) btns[menuActionIndex].click();
+        return;
+      }
       return;
     }
 
@@ -3443,6 +3639,7 @@
   // Init
   refreshModeCardBests();
   selectMode('v4');
+  applyMenuSubScreen();
   resizeCanvas();
   requestAnimationFrame(loop);
 })();
