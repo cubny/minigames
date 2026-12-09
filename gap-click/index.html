@@ -39,14 +39,14 @@
                 <i class="shift-dot"></i><i class="shift-dot"></i><i class="shift-dot"></i>
               </span>
               <span class="shift-arrow">&gt;</span>
-              <svg viewBox="0 0 32 32" class="next-shape-icon" id="next-shape-svg" aria-hidden="true">
-                <polygon points="16,5 27,25 5,25" />
+              <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="next-shape-icon" id="next-shape-svg" aria-hidden="true">
+                <rect x="7" y="2" width="2" height="2" /><rect x="6" y="4" width="4" height="2" /><rect x="5" y="6" width="2" height="2" /><rect x="9" y="6" width="2" height="2" /><rect x="4" y="8" width="2" height="2" /><rect x="10" y="8" width="2" height="2" /><rect x="3" y="10" width="2" height="2" /><rect x="11" y="10" width="2" height="2" /><rect x="2" y="12" width="12" height="2" />
               </svg>
             </div>
           </div>
           <div class="shape-pill-val">
-            <svg viewBox="0 0 32 32" class="mini-shape-icon" id="hud-shape-svg" aria-hidden="true">
-              <circle cx="16" cy="16" r="10" />
+            <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="mini-shape-icon" id="hud-shape-svg" aria-hidden="true">
+              <rect x="5" y="2" width="6" height="2" /><rect x="3" y="4" width="2" height="2" /><rect x="11" y="4" width="2" height="2" /><rect x="2" y="6" width="2" height="4" /><rect x="12" y="6" width="2" height="4" /><rect x="3" y="10" width="2" height="2" /><rect x="11" y="10" width="2" height="2" /><rect x="5" y="12" width="6" height="2" />
             </svg>
             <span id="hud-shape-name">CIRCLE</span>
           </div>
@@ -76,6 +76,11 @@
       <div id="fever-vignette" class="fever-vignette hidden"></div>
       <div id="shadow-vignette" class="shadow-vignette hidden"></div>
       <div id="boost-vignette" class="boost-vignette hidden"></div>
+
+      <!-- 20-Wall Act Progress Bar -->
+      <div id="act-progress-bar" class="act-progress-bar hidden" aria-hidden="true">
+        <div class="act-progress-pips" id="act-progress-pips"></div>
+      </div>
 
       <!-- Compact In-Game NES Status Row -->
       <div class="stage-hud-left" id="stage-hud-left">
@@ -186,6 +191,16 @@
             <div>
               <span class="mini-label">HI</span>
               <strong id="final-best">0</strong>
+            </div>
+          </div>
+
+          <div class="gameover-progress nes-box hidden" id="gameover-progress">
+            <div class="gp-head">
+              <span id="gp-act-label">ACT 01</span>
+              <span id="gp-medal-label">NEXT: BRONZE (20)</span>
+            </div>
+            <div class="gp-track">
+              <div class="gp-fill" id="gp-fill"></div>
             </div>
           </div>
 
@@ -308,29 +323,29 @@
       <!-- Shape Morph Buttons (v3 & v4) -->
       <div class="shape-group" id="shape-controls" aria-label="Shape morph controls">
         <button class="shape-btn active" data-shape="circle" aria-label="Circle (Key 1)">
-          <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-            <circle cx="32" cy="32" r="19" />
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="shape-icon" aria-hidden="true">
+            <rect x="5" y="2" width="6" height="2" /><rect x="3" y="4" width="2" height="2" /><rect x="11" y="4" width="2" height="2" /><rect x="2" y="6" width="2" height="4" /><rect x="12" y="6" width="2" height="4" /><rect x="3" y="10" width="2" height="2" /><rect x="11" y="10" width="2" height="2" /><rect x="5" y="12" width="6" height="2" />
           </svg>
           <span class="key-hint">1</span>
         </button>
 
         <button class="shape-btn" data-shape="triangle" aria-label="Triangle (Key 2)">
-          <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-            <polygon points="32,12 53,49 11,49" />
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="shape-icon" aria-hidden="true">
+            <rect x="7" y="2" width="2" height="2" /><rect x="6" y="4" width="4" height="2" /><rect x="5" y="6" width="2" height="2" /><rect x="9" y="6" width="2" height="2" /><rect x="4" y="8" width="2" height="2" /><rect x="10" y="8" width="2" height="2" /><rect x="3" y="10" width="2" height="2" /><rect x="11" y="10" width="2" height="2" /><rect x="2" y="12" width="12" height="2" />
           </svg>
           <span class="key-hint">2</span>
         </button>
 
         <button class="shape-btn" data-shape="square" aria-label="Square (Key 3)">
-          <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-            <rect x="14" y="14" width="36" height="36" />
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="shape-icon" aria-hidden="true">
+            <rect x="2" y="2" width="12" height="2" /><rect x="2" y="12" width="12" height="2" /><rect x="2" y="4" width="2" height="8" /><rect x="12" y="4" width="2" height="8" />
           </svg>
           <span class="key-hint">3</span>
         </button>
 
         <button class="shape-btn locked" data-shape="hexagon" id="hex-btn" aria-label="Hexagon (Key 4, Unlocks at Wall 21)">
-          <svg viewBox="0 0 64 64" class="shape-icon" aria-hidden="true">
-            <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" />
+          <svg viewBox="0 0 16 16" shape-rendering="crispEdges" class="shape-icon" aria-hidden="true">
+            <rect x="6" y="1" width="4" height="2" /><rect x="4" y="3" width="2" height="2" /><rect x="10" y="3" width="2" height="2" /><rect x="2" y="5" width="2" height="6" /><rect x="12" y="5" width="2" height="6" /><rect x="4" y="11" width="2" height="2" /><rect x="10" y="11" width="2" height="2" /><rect x="6" y="13" width="4" height="2" />
           </svg>
           <span class="key-hint">4</span>
           <span class="lock-badge">21+</span>

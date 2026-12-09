@@ -62,7 +62,24 @@
   const unlockBanner = document.getElementById('unlock-banner');
   const bannerTag = document.getElementById('banner-tag');
   const bannerName = document.getElementById('banner-name');
+  const actProgressBar = document.getElementById('act-progress-bar');
+  const actProgressPipsEl = document.getElementById('act-progress-pips');
+  const gameoverProgress = document.getElementById('gameover-progress');
+  const gpActLabel = document.getElementById('gp-act-label');
+  const gpMedalLabel = document.getElementById('gp-medal-label');
+  const gpFill = document.getElementById('gp-fill');
   const controlsBar = document.getElementById('controls-bar');
+
+  // Build 20-pip Act progress bar once
+  const actPips = [];
+  if (actProgressPipsEl) {
+    for (let i = 0; i < 20; i++) {
+      const pip = document.createElement('i');
+      pip.className = i >= 17 ? 'act-pip finale' : 'act-pip';
+      actProgressPipsEl.appendChild(pip);
+      actPips.push(pip);
+    }
+  }
   const lane4Btn = document.getElementById('lane4-btn');
   const hexBtn = document.getElementById('hex-btn');
   const steerLeftBtn = document.getElementById('steer-left');
@@ -98,7 +115,8 @@
     const rect = stageWrap.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // True 8-bit low-res internal pixel buffer (2x chunky pixel scale)
+    const pixelScale = rect.width < 520 ? 1.5 : 2;
     W = Math.round(rect.width);
     H = Math.round(rect.height);
     CX = W / 2;
@@ -107,17 +125,18 @@
     const focalByH = (H * 0.72 * PLAYER_Z) / CAM_Y;
     FOCAL = Math.min(focalByW, focalByH);
     const floorDrop = CAM_Y * (FOCAL / PLAYER_Z);
-    HORIZON_Y = Math.max(H * 0.17, Math.min(H * 0.34, H * 0.87 - floorDrop));
+    HORIZON_Y = Math.max(H * 0.19, Math.min(H * 0.34, H * 0.87 - floorDrop));
 
     uiScale = Math.max(0.85, FOCAL / DESKTOP_FOCAL);
 
-    const targetW = Math.round(W * dpr);
-    const targetH = Math.round(H * dpr);
+    const targetW = Math.max(160, Math.round(W / pixelScale));
+    const targetH = Math.max(100, Math.round(H / pixelScale));
     if (canvas.width !== targetW || canvas.height !== targetH) {
       canvas.width = targetW;
       canvas.height = targetH;
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(targetW / W, 0, 0, targetH / H, 0, 0);
+    ctx.imageSmoothingEnabled = false;
   }
 
   // 20-Wall Act Thresholds
@@ -188,24 +207,124 @@
     circle: {
       label: 'CIRCLE',
       color: '#3cbcfc',
-      svg: '<circle cx="16" cy="16" r="10" />',
+      svg: '<rect x="5" y="2" width="6" height="2" /><rect x="3" y="4" width="2" height="2" /><rect x="11" y="4" width="2" height="2" /><rect x="2" y="6" width="2" height="4" /><rect x="12" y="6" width="2" height="4" /><rect x="3" y="10" width="2" height="2" /><rect x="11" y="10" width="2" height="2" /><rect x="5" y="12" width="6" height="2" />',
     },
     triangle: {
       label: 'TRIANGLE',
       color: '#f8b800',
-      svg: '<polygon points="16,5 27,25 5,25" />',
+      svg: '<rect x="7" y="2" width="2" height="2" /><rect x="6" y="4" width="4" height="2" /><rect x="5" y="6" width="2" height="2" /><rect x="9" y="6" width="2" height="2" /><rect x="4" y="8" width="2" height="2" /><rect x="10" y="8" width="2" height="2" /><rect x="3" y="10" width="2" height="2" /><rect x="11" y="10" width="2" height="2" /><rect x="2" y="12" width="12" height="2" />',
     },
     square: {
       label: 'SQUARE',
       color: '#58f898',
-      svg: '<rect x="7" y="7" width="18" height="18" />',
+      svg: '<rect x="2" y="2" width="12" height="2" /><rect x="2" y="12" width="12" height="2" /><rect x="2" y="4" width="2" height="8" /><rect x="12" y="4" width="2" height="8" />',
     },
     hexagon: {
       label: 'HEXAGON',
       color: '#f85898',
-      svg: '<polygon points="16,5 25.5,10.5 25.5,21.5 16,27 6.5,21.5 6.5,10.5" />',
+      svg: '<rect x="6" y="1" width="4" height="2" /><rect x="4" y="3" width="2" height="2" /><rect x="10" y="3" width="2" height="2" /><rect x="2" y="5" width="2" height="6" /><rect x="12" y="5" width="2" height="6" /><rect x="4" y="11" width="2" height="2" /><rect x="10" y="11" width="2" height="2" /><rect x="6" y="13" width="4" height="2" />',
     },
   };
+
+  // Authentic NES 2C02 Act Biomes (sky bands, horizon sun, mountains, track rails, rumble strips)
+  const ACT_BIOMES = {
+    1: {
+      sky: ['#000018', '#000838', '#001868', '#003898'],
+      sun: ['#fcfcfc', '#3cbcfc', '#0058f8'],
+      mountain: '#081030',
+      mountainRim: '#3cbcfc',
+      horizon: '#3cbcfc',
+      ground: '#040818',
+      track: '#0c1024',
+      grid: '#203878',
+      rail: '#3cbcfc',
+      rumbleA: '#fcfcfc',
+      rumbleB: '#0058f8',
+      pylon: '#3cbcfc',
+    },
+    2: {
+      sky: ['#001008', '#002014', '#003824', '#005838'],
+      sun: ['#f8f878', '#58f898', '#00a844'],
+      mountain: '#061c10',
+      mountainRim: '#58f898',
+      horizon: '#58f898',
+      ground: '#041008',
+      track: '#0c1c14',
+      grid: '#185030',
+      rail: '#58f898',
+      rumbleA: '#fcfcfc',
+      rumbleB: '#00a844',
+      pylon: '#58f898',
+    },
+    3: {
+      sky: ['#180010', '#380818', '#681020', '#a82818'],
+      sun: ['#fcfcfc', '#f8b800', '#f83800'],
+      mountain: '#240810',
+      mountainRim: '#f8b800',
+      horizon: '#f8b800',
+      ground: '#140608',
+      track: '#1c1014',
+      grid: '#582028',
+      rail: '#f8b800',
+      rumbleA: '#fcfcfc',
+      rumbleB: '#f83800',
+      pylon: '#f8b800',
+    },
+    4: {
+      sky: ['#100020', '#240048', '#440078', '#6818a8'],
+      sun: ['#fcfcfc', '#f85898', '#9838f8'],
+      mountain: '#1c0830',
+      mountainRim: '#f85898',
+      horizon: '#f85898',
+      ground: '#0e0418',
+      track: '#180c24',
+      grid: '#481870',
+      rail: '#f85898',
+      rumbleA: '#fcfcfc',
+      rumbleB: '#9838f8',
+      pylon: '#f85898',
+    },
+    5: {
+      sky: ['#000000', '#080808', '#141414', '#242424'],
+      sun: ['#fcfcfc', '#bcbcbc', '#7c7c7c'],
+      mountain: '#0c0c0c',
+      mountainRim: '#bcbcbc',
+      horizon: '#fcfcfc',
+      ground: '#040404',
+      track: '#101010',
+      grid: '#383838',
+      rail: '#fcfcfc',
+      rumbleA: '#fcfcfc',
+      rumbleB: '#383838',
+      pylon: '#bcbcbc',
+    },
+    6: {
+      sky: ['#080018', '#180038', '#280860', '#004088'],
+      sun: ['#fcfcfc', '#f8b800', '#f85898'],
+      mountain: '#100828',
+      mountainRim: '#3cbcfc',
+      horizon: '#f8b800',
+      ground: '#080414',
+      track: '#140c24',
+      grid: '#382878',
+      rail: '#f8b800',
+      rumbleA: '#f8b800',
+      rumbleB: '#f85898',
+      pylon: '#3cbcfc',
+    },
+  };
+
+  // Deterministic 8-bit starfield & horizon skyline
+  const STARS = Array.from({ length: 34 }, (_, i) => ({
+    u: ((i * 73 + 19) % 100) / 100,
+    v: ((i * 41 + 7) % 82) / 100,
+    phase: i % 4,
+    big: i % 5 === 0,
+  }));
+
+  const MOUNTAIN_PROFILE = [
+    0.0, 0.22, 0.14, 0.38, 0.2, 0.52, 0.32, 0.18, 0.44, 0.26, 0.12, 0.36, 0.5, 0.28, 0.16, 0.4, 0.22, 0.0,
+  ];
 
   // Seeded PRNG (mulberry32) for Daily Runs & reproducible seeds
   let rng = Math.random;
@@ -623,6 +742,7 @@
       // Soft kick thump on beats 0 & 4
       if (step8 === 0 || step8 === 4) {
         playTone(135 * pitchMult, 0.09, 'sine', 0.075, 42);
+        beatPulse = 1;
       }
 
       // Fever bright arpeggio layer
@@ -687,6 +807,7 @@
   let activeLaneCount = 1;
   let playerLane = 0;
   let playerX = 0;
+  let playerTilt = 0;
   let playerShape = 'circle';
   let nextPlayerShapeV2 = 'triangle';
   let playerBounce = 0;
@@ -698,10 +819,15 @@
   let walls = [];
   let orbs = [];
   let particles = [];
+  let shockwaves = [];
+  let playerTrail = [];
   let floatTexts = [];
   let trackScroll = 0;
   let shakeTime = 0;
   let shakeIntensity = 0;
+  let hitstopTimer = 0;
+  let beatPulse = 0;
+  let trailSpawnAccum = 0;
   let bannerTimer = 0;
   let lastWallLane = -1;
   let lastWallShape = null;
@@ -1317,7 +1443,7 @@
       hudShapeName.textContent = info.label;
       hudShapeName.style.color = info.color;
       hudShapeSvg.innerHTML = info.svg;
-      hudShapeSvg.style.stroke = info.color;
+      hudShapeSvg.style.fill = info.color;
       shapePill.style.borderLeftColor = info.color;
     }
 
@@ -1335,7 +1461,7 @@
         nextShapeSvg.dataset.shape = nextPlayerShapeV2;
         const nextInfo = SHAPES[nextPlayerShapeV2] || SHAPES.triangle;
         nextShapeSvg.innerHTML = nextInfo.svg;
-        nextShapeSvg.style.stroke = nextInfo.color;
+        nextShapeSvg.style.fill = nextInfo.color;
       }
     }
 
@@ -1343,8 +1469,26 @@
     pauseBtn.classList.toggle('hidden', state !== 'playing' && state !== 'paused');
     pauseBtn.textContent = state === 'paused' ? 'GO' : 'II';
 
-    // Progressive Stage HUD Pills
+    // Progressive Stage HUD Pills + 20-Pip Act Progress Bar
     const inRun = state === 'playing' || state === 'paused' || state === 'countdown';
+    if (actProgressBar) {
+      actProgressBar.classList.toggle('hidden', !inRun);
+      if (inRun && actPips.length === 20) {
+        const actInfo = getActInfo(wallsCleared);
+        const biome = ACT_BIOMES[actInfo.act] || ACT_BIOMES[1];
+        const inActWalls = actInfo.act >= 6
+          ? 20
+          : (wallsCleared === 0 ? 0 : ((wallsCleared - 1) % 20) + 1);
+        for (let i = 0; i < 20; i++) {
+          const filled = i < inActWalls;
+          actPips[i].classList.toggle('filled', filled);
+          actPips[i].style.background = filled
+            ? (i >= 17 ? '#f8b800' : biome.rail)
+            : '';
+        }
+      }
+    }
+
     if (inRun) {
       const actInfo = getActInfo(wallsCleared);
       phasePill.textContent = `ACT 0${actInfo.act} · ${String(wallsCleared).padStart(2, '0')}`;
@@ -1575,13 +1719,16 @@
         saveBest(currentMode, best, mods.daily);
       }
       const p = project(0, meta().wallH * 0.5, target.z);
-      addParticles(p.x, p.y, '#ff2a85', 34, 340);
-      addFloatText(`BURST +${pts}`, '#ff2a85', p.x, p.y - 24);
+      addWallChunks(p.x, p.y, 120 * uiScale, 60 * uiScale, '#f85898');
+      addShockwave(p.x, p.y, playerShape, '#f85898', 42 * uiScale);
+      addParticles(p.x, p.y, '#f85898', 24, 340);
+      addFloatText(`BURST +${pts}`, '#f85898', p.x, p.y - 24);
+      hitstopTimer = 0.045;
       checkActTransitions();
     } else {
-      addFloatText('PHASE BURST', '#ff2a85', CX, H * 0.5);
+      addFloatText('PHASE BURST', '#f85898', CX, H * 0.5);
     }
-    showBanner('FOCUS BURST', 'SHATTERED + PHASE', '#ff2a85', 1.4);
+    showBanner('FOCUS BURST', 'SHATTERED + PHASE', '#f85898', 1.4);
     updateHUD();
   }
 
@@ -1594,12 +1741,44 @@
         y,
         vx: Math.cos(angle) * spd,
         vy: Math.sin(angle) * spd - 40,
-        size: 3 + Math.random() * 4,
+        size: 4 + Math.floor(Math.random() * 3) * 2,
         life: 0.45 + Math.random() * 0.25,
         maxLife: 0.7,
         color,
       });
     }
+  }
+
+  function addWallChunks(x, y, spanW, spanH, accentColor) {
+    const colors = ['#fcfcfc', '#7c7c7c', '#383838', accentColor];
+    for (let i = 0; i < 14; i++) {
+      const ox = (Math.random() - 0.5) * spanW;
+      const oy = (Math.random() - 0.5) * spanH;
+      particles.push({
+        x: x + ox,
+        y: y + oy,
+        vx: ox * 3.2 + (Math.random() - 0.5) * 180,
+        vy: -80 - Math.random() * 190,
+        size: 8 + Math.floor(Math.random() * 3) * 4,
+        life: 0.55 + Math.random() * 0.3,
+        maxLife: 0.85,
+        color: colors[i % colors.length],
+        chunk: true,
+      });
+    }
+  }
+
+  function addShockwave(x, y, shape, color, startR = 32) {
+    shockwaves.push({
+      x,
+      y,
+      shape,
+      color,
+      r: startR,
+      maxR: startR * 3.4,
+      life: 0.28,
+      maxLife: 0.28,
+    });
   }
 
   function addFloatText(text, color, x = CX, y = H * 0.62) {
@@ -1685,6 +1864,7 @@
     unlockBanner.classList.add('hidden');
     overlayBadges.classList.add('hidden');
     overlayScoreBox.classList.add('hidden');
+    if (gameoverProgress) gameoverProgress.classList.add('hidden');
     overlayDesc.classList.add('hidden');
     optionsBtn.classList.remove('hidden');
     restartBtn.classList.add('hidden');
@@ -1711,6 +1891,7 @@
     overlayDesc.classList.remove('hidden');
     overlayBadges.classList.add('hidden');
     overlayScoreBox.classList.add('hidden');
+    if (gameoverProgress) gameoverProgress.classList.add('hidden');
     modeGrid.classList.add('hidden');
     runOptions.classList.add('hidden');
     missionsStrip.classList.add('hidden');
@@ -1811,7 +1992,12 @@
 
     orbs = [];
     particles = [];
+    shockwaves = [];
+    playerTrail = [];
     floatTexts = [];
+    playerTilt = 0;
+    hitstopTimer = 0;
+    beatPulse = 0;
     shakeTime = 0;
     bannerTimer = 0;
     unlockBanner.classList.add('hidden');
@@ -1884,6 +2070,30 @@
     finalSpeedEl.textContent = `${maxSpeedReached.toFixed(1)}x`;
     finalBestEl.textContent = best;
     overlayScoreBox.classList.remove('hidden');
+
+    if (gameoverProgress && gpActLabel && gpMedalLabel && gpFill) {
+      const actInfo = getActInfo(wallsCleared);
+      gpActLabel.textContent = `ACT 0${actInfo.act} · ${wallsCleared} WALLS`;
+      let nextLabel = 'MAX MEDAL!';
+      let pct = 100;
+      if (wallsCleared < 20) {
+        nextLabel = `NEXT: BRZ (${20 - wallsCleared} LEFT)`;
+        pct = (wallsCleared / 20) * 100;
+      } else if (wallsCleared < 40) {
+        nextLabel = `NEXT: SLV (${40 - wallsCleared} LEFT)`;
+        pct = ((wallsCleared - 20) / 20) * 100;
+      } else if (wallsCleared < 60) {
+        nextLabel = `NEXT: GLD (${60 - wallsCleared} LEFT)`;
+        pct = ((wallsCleared - 40) / 20) * 100;
+      } else if (wallsCleared < 100) {
+        nextLabel = `NEXT: PLT (${100 - wallsCleared} LEFT)`;
+        pct = ((wallsCleared - 60) / 40) * 100;
+      }
+      gpMedalLabel.textContent = nextLabel;
+      gpFill.style.width = `${Math.max(4, Math.min(100, Math.round(pct)))}%`;
+      gameoverProgress.classList.remove('hidden');
+    }
+
     modeGrid.classList.add('hidden');
     runOptions.classList.add('hidden');
     missionsStrip.classList.remove('hidden');
@@ -1974,37 +2184,112 @@
     }
   }
 
+  const NES_RAINBOW = ['#3cbcfc', '#58f898', '#f8b800', '#f85898', '#fcfcfc'];
+
   function getRainbowColor(offset = 0) {
-    const hue = ((performance.now() * 0.18 + offset) % 360 + 360) % 360;
-    return `hsl(${hue}, 92%, 68%)`;
+    const idx = Math.floor((performance.now() * 0.012 + offset * 0.05)) % NES_RAINBOW.length;
+    return NES_RAINBOW[(idx + NES_RAINBOW.length) % NES_RAINBOW.length];
   }
 
-  // Drawing functions
+  function getCurrentBiome() {
+    if (mods.shadow && state === 'playing') return ACT_BIOMES[5];
+    const act = state === 'idle' ? 1 : getActInfo(wallsCleared).act;
+    return ACT_BIOMES[act] || ACT_BIOMES[1];
+  }
+
+  // Drawing functions (True 8-Bit NES Super-Scaler Style)
   function drawBackgroundAndTrack() {
     const tw = meta().trackW;
     const isSlow = getSlowMoScale() < 0.92;
+    const isBoost = getBoostScale() > 1;
+    const biome = getCurrentBiome();
+    const nowTick = Math.floor(performance.now() / 220);
 
-    // Stark matte obsidian void
-    ctx.fillStyle = '#070709';
-    ctx.fillRect(0, 0, W, H);
+    // 1. Stepped NES Sky Bands above horizon
+    const skyBands = biome.sky;
+    const bandH = Math.ceil(HORIZON_Y / skyBands.length) + 1;
+    for (let i = 0; i < skyBands.length; i++) {
+      ctx.fillStyle = skyBands[i];
+      ctx.fillRect(0, i * bandH, W, bandH);
+    }
 
-    // Subtle crisp horizon scanline
-    ctx.fillStyle = isSlow
-      ? 'rgba(255, 42, 133, 0.28)'
-      : feverActive
-        ? 'rgba(255, 176, 0, 0.25)'
-        : 'rgba(242, 240, 234, 0.14)';
-    ctx.fillRect(0, HORIZON_Y, W, 1);
+    // 2. Ground void below horizon
+    ctx.fillStyle = biome.ground;
+    ctx.fillRect(0, HORIZON_Y, W, H - HORIZON_Y);
 
+    // 3. Twinkling 8-bit Pixel Starfield
+    for (let i = 0; i < STARS.length; i++) {
+      const s = STARS[i];
+      const twinkle = (nowTick + s.phase) % 4 === 0;
+      const sx = Math.round(s.u * W);
+      const sy = Math.round(s.v * (HORIZON_Y - 8));
+      const sz = s.big ? (twinkle ? 4 : 2) : 2;
+      ctx.fillStyle = twinkle ? '#fcfcfc' : '#7c7c7c';
+      ctx.fillRect(sx, sy, sz, sz);
+    }
+
+    // 4. Striped 8-Bit Horizon Sun (pulses subtly to kick beat)
+    const sunR = Math.round(Math.min(W * 0.095, HORIZON_Y * 0.56) * (1 + beatPulse * 0.08));
+    const sunY = HORIZON_Y - sunR * 0.25;
+    if (sunR > 10) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, W, HORIZON_Y);
+      ctx.clip();
+
+      const sliceStep = 6;
+      for (let dy = -sunR; dy <= sunR; dy += sliceStep) {
+        const y = Math.round(sunY + dy);
+        if (y > HORIZON_Y) continue;
+        // Classic NES retro scanline cutouts in lower half of sun
+        const frac = (dy + sunR) / (sunR * 2);
+        const barH = frac > 0.55 ? 3 : 5;
+        const halfW = Math.sqrt(Math.max(0, sunR * sunR - dy * dy));
+        if (halfW < 2) continue;
+        ctx.fillStyle = frac < 0.35 ? biome.sun[0] : (frac < 0.7 ? biome.sun[1] : biome.sun[2]);
+        ctx.fillRect(Math.round(CX - halfW), y, Math.round(halfW * 2), barH);
+      }
+      ctx.restore();
+    }
+
+    // 5. Stepped Parallax Pixel Mountain Silhouette
+    const segW = W / (MOUNTAIN_PROFILE.length - 1);
+    const maxPeakH = Math.max(18, HORIZON_Y * 0.42);
+    const parallaxShift = ((playerX || 0) * -12);
+    ctx.fillStyle = biome.mountain;
+    ctx.beginPath();
+    ctx.moveTo(0, HORIZON_Y);
+    for (let i = 0; i < MOUNTAIN_PROFILE.length; i++) {
+      const mx = Math.round(i * segW + parallaxShift);
+      const my = Math.round(HORIZON_Y - MOUNTAIN_PROFILE[i] * maxPeakH);
+      ctx.lineTo(mx, my);
+    }
+    ctx.lineTo(W, HORIZON_Y);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = feverActive ? '#f8b800' : (isSlow ? '#f85898' : biome.mountainRim);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < MOUNTAIN_PROFILE.length; i++) {
+      const mx = Math.round(i * segW + parallaxShift);
+      const my = Math.round(HORIZON_Y - MOUNTAIN_PROFILE[i] * maxPeakH);
+      if (i === 0) ctx.moveTo(mx, my);
+      else ctx.lineTo(mx, my);
+    }
+    ctx.stroke();
+
+    // Crisp horizon scanline
+    ctx.fillStyle = isSlow ? '#f85898' : (feverActive ? '#f8b800' : biome.horizon);
+    ctx.fillRect(0, Math.round(HORIZON_Y), W, 2);
+
+    // 6. Track surface
     const nearL = project(-tw / 2, 0, 1.4);
     const nearR = project(tw / 2, 0, 1.4);
     const farL = project(-tw / 2, 0, SPAWN_Z);
     const farR = project(tw / 2, 0, SPAWN_Z);
 
-    const trackGrad = ctx.createLinearGradient(0, farL.y, 0, nearL.y);
-    trackGrad.addColorStop(0, '#0b0b0e');
-    trackGrad.addColorStop(1, '#141418');
-    ctx.fillStyle = trackGrad;
+    ctx.fillStyle = biome.track;
     ctx.beginPath();
     ctx.moveTo(farL.x, farL.y);
     ctx.lineTo(farR.x, farR.y);
@@ -2013,7 +2298,62 @@
     ctx.closePath();
     ctx.fill();
 
-    // Active lane highlight strip
+    // 7. Alternating 8-Bit OutRun / Rad Racer Rumble Strips along track edges
+    const stripSpacing = 1.6;
+    const stripOffset = trackScroll % (stripSpacing * 2);
+    const stripW = 0.14;
+    for (let z = 1.4 + (stripSpacing * 2 - stripOffset); z < SPAWN_Z; z += stripSpacing) {
+      const z1 = Math.max(1.4, z - stripSpacing);
+      const z2 = Math.min(SPAWN_Z, z);
+      if (z2 <= z1) continue;
+      const segIdx = Math.floor((z + trackScroll) / stripSpacing);
+      ctx.fillStyle = (segIdx % 2 === 0) ? biome.rumbleA : (feverActive ? '#f8b800' : biome.rumbleB);
+
+      // Left rumble strip
+      const l1i = project(-tw / 2, 0, z1);
+      const l1o = project(-tw / 2 - stripW, 0, z1);
+      const l2i = project(-tw / 2, 0, z2);
+      const l2o = project(-tw / 2 - stripW, 0, z2);
+      ctx.beginPath();
+      ctx.moveTo(l2o.x, l2o.y);
+      ctx.lineTo(l2i.x, l2i.y);
+      ctx.lineTo(l1i.x, l1i.y);
+      ctx.lineTo(l1o.x, l1o.y);
+      ctx.closePath();
+      ctx.fill();
+
+      // Right rumble strip
+      const r1i = project(tw / 2, 0, z1);
+      const r1o = project(tw / 2 + stripW, 0, z1);
+      const r2i = project(tw / 2, 0, z2);
+      const r2o = project(tw / 2 + stripW, 0, z2);
+      ctx.beginPath();
+      ctx.moveTo(r2i.x, r2i.y);
+      ctx.lineTo(r2o.x, r2o.y);
+      ctx.lineTo(r1o.x, r1o.y);
+      ctx.lineTo(r1i.x, r1i.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 8. Rushing Roadside 3D Pylons / Beacons
+    const pylonSpacing = 5.4;
+    const pylonOffset = trackScroll % pylonSpacing;
+    for (let z = SPAWN_Z - pylonOffset; z > 1.5; z -= pylonSpacing) {
+      const pylonX = tw / 2 + 0.55;
+      for (const side of [-1, 1]) {
+        const base = project(side * pylonX, 0, z);
+        const top = project(side * pylonX, 0.55, z);
+        const pw = Math.max(2, Math.round(0.06 * base.scale));
+        const ph = Math.max(4, Math.round(base.y - top.y));
+        ctx.fillStyle = '#383838';
+        ctx.fillRect(Math.round(base.x - pw / 2), Math.round(top.y), pw, ph);
+        ctx.fillStyle = feverActive ? '#f8b800' : biome.pylon;
+        ctx.fillRect(Math.round(base.x - pw), Math.round(top.y), pw * 2, Math.max(2, Math.round(pw * 0.9)));
+      }
+    }
+
+    // 9. Active lane highlight strip
     if (state === 'playing' || state === 'paused' || state === 'countdown') {
       const laneW = tw / activeLaneCount;
       const lx1 = -tw / 2 + laneW * playerLane;
@@ -2024,7 +2364,7 @@
       const n2 = project(lx2, 0, 1.5);
 
       ctx.save();
-      ctx.globalAlpha = 0.08;
+      ctx.globalAlpha = 0.14;
       ctx.fillStyle = SHAPES[playerShape].color;
       ctx.beginPath();
       ctx.moveTo(f1.x, f1.y);
@@ -2036,9 +2376,9 @@
       ctx.restore();
     }
 
-    // Scrolling horizontal grid lines
-    ctx.strokeStyle = feverActive ? 'rgba(255, 176, 0, 0.2)' : 'rgba(255, 255, 255, 0.08)';
-    ctx.lineWidth = 1;
+    // 10. Scrolling horizontal grid lines
+    ctx.strokeStyle = feverActive ? '#f8b800' : biome.grid;
+    ctx.lineWidth = 2;
     const gridSpacing = 2.3;
     const offset = trackScroll % gridSpacing;
     for (let z = 1.7 + (gridSpacing - offset); z < SPAWN_Z; z += gridSpacing) {
@@ -2050,7 +2390,7 @@
       ctx.stroke();
     }
 
-    // Track side rails & lane dividers
+    // 11. Track side rails & lane dividers
     const laneW = tw / activeLaneCount;
     for (let i = 0; i <= activeLaneCount; i++) {
       const x = -tw / 2 + laneW * i;
@@ -2058,32 +2398,78 @@
       const pNear = project(x, 0, 1.4);
       const isEdge = i === 0 || i === activeLaneCount;
       ctx.strokeStyle = isEdge
-        ? (feverActive ? 'rgba(255, 176, 0, 0.65)' : 'rgba(242, 240, 234, 0.32)')
-        : 'rgba(255, 255, 255, 0.1)';
-      ctx.lineWidth = isEdge ? 1.8 : 1;
+        ? (feverActive ? '#f8b800' : biome.rail)
+        : biome.grid;
+      ctx.lineWidth = isEdge ? 3 : 2;
       ctx.beginPath();
       ctx.moveTo(pFar.x, pFar.y);
       ctx.lineTo(pNear.x, pNear.y);
       ctx.stroke();
     }
 
-    // Painted lane numbers for v2
+    // 12. Painted 8-bit lane numbers for v2
     if (currentMode === 'v2') {
       ctx.save();
-      ctx.font = `700 ${Math.max(11, Math.round(14 * uiScale))}px ui-monospace, monospace`;
+      const numSize = Math.max(10, Math.round(12 * uiScale));
+      ctx.font = `${numSize}px "Press Start 2P", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (let i = 0; i < activeLaneCount; i++) {
         const cx = laneCenterX(i, activeLaneCount);
         const p = project(cx, 0, 2.15);
+        ctx.fillStyle = '#000000';
+        ctx.fillText(String(i + 1), p.x + 2, p.y + 2);
         ctx.fillStyle =
           i === playerLane && state === 'playing'
             ? SHAPES[playerShape].color
-            : 'rgba(124, 123, 120, 0.45)';
+            : '#7c7c7c';
         ctx.fillText(String(i + 1), p.x, p.y);
       }
       ctx.restore();
     }
+
+    // 13. Peripheral Arcade Speed Lines (Boost / Fever / High Speed)
+    const effSpd = getEffectiveSpeedMultiplier();
+    if (state === 'playing' && (isBoost || feverActive || effSpd >= 2.2)) {
+      const lineCount = isBoost ? 10 : 6;
+      const lineColor = isBoost ? '#3cbcfc' : (feverActive ? '#f8b800' : '#fcfcfc');
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 2;
+      const phase = (performance.now() * 0.03) % 1;
+      for (let i = 0; i < lineCount; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const angle = (0.18 + ((i * 0.27) % 0.65)) * Math.PI * 0.5;
+        const distStart = 0.62 + ((phase + i * 0.23) % 0.35);
+        const x1 = CX + side * Math.cos(angle) * W * 0.48 * distStart;
+        const y1 = HORIZON_Y + Math.sin(angle) * (H - HORIZON_Y) * 0.9 * distStart;
+        const x2 = CX + side * Math.cos(angle) * W * 0.56;
+        const y2 = HORIZON_Y + Math.sin(angle) * (H - HORIZON_Y) * 1.05;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+    }
+  }
+
+  function drawAlignmentGuide(nearestWall) {
+    if (!nearestWall || (state !== 'playing' && state !== 'paused' && state !== 'countdown')) return;
+    if (nearestWall.z <= PLAYER_Z || nearestWall.z > 16) return;
+    const matched = isPlayerMatchedToWall(nearestWall);
+    const pStart = project(playerX, 0.02, PLAYER_Z);
+    const pEnd = project(playerX, 0.02, nearestWall.z);
+
+    ctx.save();
+    ctx.strokeStyle = matched ? '#fcfcfc' : SHAPES[playerShape].color;
+    ctx.globalAlpha = matched ? 0.65 : 0.28;
+    ctx.lineWidth = matched ? 3 : 2;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(pStart.x, pStart.y);
+    ctx.lineTo(pEnd.x, pEnd.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
   }
 
   function drawOrb(orb) {
@@ -2092,7 +2478,7 @@
     const y = (orb.kind === 'pulse' ? 0.44 : 0.36) + Math.sin(runTime * 5 + orb.bobPhase) * 0.05;
     const p = project(x, y, orb.z);
     const pFloor = project(x, 0, orb.z);
-    const r = Math.max(5, Math.min(26, (orb.kind === 'pulse' ? 0.24 : 0.15) * p.scale));
+    const r = Math.max(6, Math.min(26, (orb.kind === 'pulse' ? 0.24 : 0.16) * p.scale));
 
     let alpha = 1;
     if (orb.z > SPAWN_Z - 4) alpha = Math.max(0, (SPAWN_Z - orb.z) / 4);
@@ -2100,55 +2486,57 @@
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // Shadow on track
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    ctx.beginPath();
-    ctx.ellipse(pFloor.x, pFloor.y, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Pixel shadow on track
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(Math.round(pFloor.x - r * 0.7), Math.round(pFloor.y - 2), Math.round(r * 1.4), 4);
 
     if (orb.kind === 'pulse' && orb.shape && SHAPES[orb.shape]) {
-      // Morph Run Pulse Ring: bonus target shape floating mid-gap
       const col = SHAPES[orb.shape].color;
-      ctx.shadowColor = col;
-      ctx.shadowBlur = 16;
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = Math.max(4, r * 0.26);
+      ctx.beginPath();
+      traceShapePath(ctx, orb.shape, p.x, p.y, r);
+      ctx.stroke();
+
       ctx.strokeStyle = col;
       ctx.lineWidth = Math.max(2, r * 0.16);
       ctx.beginPath();
       traceShapePath(ctx, orb.shape, p.x, p.y, r);
       ctx.stroke();
 
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = Math.max(1.2, r * 0.08);
-      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = '#f8b800';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 1.32, 0, Math.PI * 2);
+      ctx.rect(p.x - r * 1.3, p.y - r * 1.3, r * 2.6, r * 2.6);
       ctx.stroke();
       ctx.setLineDash([]);
     } else {
       const palette = {
-        score: { fill: '#ffb000', stroke: '#ffe08a', tag: '+' },
-        phase: { fill: '#b794f4', stroke: '#ede9fe', tag: 'P' },
-        magnet: { fill: '#00e676', stroke: '#bbf7d0', tag: 'M' },
-        shard: { fill: '#00e0ff', stroke: '#cffafe', tag: 'S' },
-      }[orb.kind] || { fill: '#ffb000', stroke: '#ffe08a', tag: '+' };
+        score: { fill: '#f8b800', inner: '#fcfcfc', tag: '+' },
+        phase: { fill: '#f85898', inner: '#fcfcfc', tag: 'P' },
+        magnet: { fill: '#58f898', inner: '#fcfcfc', tag: 'M' },
+        shard: { fill: '#3cbcfc', inner: '#fcfcfc', tag: 'S' },
+      }[orb.kind] || { fill: '#f8b800', inner: '#fcfcfc', tag: '+' };
 
-      ctx.fillStyle = '#0c0c0f';
+      // Chunky 8-bit diamond pickup
+      ctx.fillStyle = '#000000';
       ctx.strokeStyle = palette.fill;
-      ctx.lineWidth = Math.max(1.6, r * 0.16);
+      ctx.lineWidth = Math.max(2, Math.round(r * 0.18));
       ctx.beginPath();
       ctx.moveTo(p.x, p.y - r * 1.15);
-      ctx.lineTo(p.x + r * 0.9, p.y);
+      ctx.lineTo(p.x + r * 0.95, p.y);
       ctx.lineTo(p.x, p.y + r * 1.15);
-      ctx.lineTo(p.x - r * 0.9, p.y);
+      ctx.lineTo(p.x - r * 0.95, p.y);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = palette.fill;
-      ctx.font = `800 ${Math.max(9, Math.round(r * 0.9))}px ui-monospace, monospace`;
+      ctx.fillStyle = palette.inner;
+      ctx.font = `${Math.max(8, Math.round(r * 0.72))}px "Press Start 2P", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(palette.tag, p.x, p.y + 0.5);
+      ctx.fillText(palette.tag, p.x, p.y + 1);
     }
 
     ctx.restore();
@@ -2172,7 +2560,6 @@
     } else if (!wall.tunnel && clampedFront < PLAYER_Z - 0.3) {
       alpha = Math.max(0, (clampedFront - 0.7) / (PLAYER_Z - 1.0));
     } else if (wall.tunnel && zFront < PLAYER_Z && zBack > PLAYER_Z) {
-      // Slightly translucent while player is traveling inside a tunnel
       alpha = 0.62;
     }
 
@@ -2190,22 +2577,16 @@
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // 1. 3D Top roof face (matte charcoal / hardware palette)
-    const topGrad = ctx.createLinearGradient(0, bTL.y, 0, fTL.y);
-    if (wall.finale) {
-      topGrad.addColorStop(0, '#3a2a0a');
-      topGrad.addColorStop(1, '#241a06');
-    } else if (wall.anti) {
-      topGrad.addColorStop(0, '#361216');
-      topGrad.addColorStop(1, '#1f0b0d');
-    } else if (wall.tunnel) {
-      topGrad.addColorStop(0, '#14262e');
-      topGrad.addColorStop(1, '#0e191f');
-    } else {
-      topGrad.addColorStop(0, wall.shadow ? '#222226' : '#232329');
-      topGrad.addColorStop(1, wall.shadow ? '#161619' : '#18181d');
-    }
-    ctx.fillStyle = topGrad;
+    // 1. 3D Top roof face (authentic NES solid colors)
+    ctx.fillStyle = wall.finale
+      ? '#784800'
+      : wall.anti
+        ? '#680800'
+        : wall.tunnel
+          ? '#003858'
+          : wall.shadow
+            ? '#383838'
+            : '#282838';
     ctx.beginPath();
     ctx.moveTo(bTL.x, bTL.y);
     ctx.lineTo(bTR.x, bTR.y);
@@ -2214,23 +2595,86 @@
     ctx.closePath();
     ctx.fill();
 
+    // Tunnel corridor ribs along roof
+    if (wall.tunnel) {
+      ctx.strokeStyle = '#3cbcfc';
+      ctx.lineWidth = 2;
+      for (let t = 0.25; t < 1; t += 0.25) {
+        const tz = clampedFront + (zBack - clampedFront) * t;
+        const rL = project(-tw / 2, wh, tz);
+        const rR = project(tw / 2, wh, tz);
+        ctx.beginPath();
+        ctx.moveTo(rL.x, rL.y);
+        ctx.lineTo(rR.x, rR.y);
+        ctx.stroke();
+      }
+    }
+
+    const frontFaceFill = wall.anti
+      ? '#300808'
+      : wall.finale
+        ? '#382400'
+        : wall.tunnel
+          ? '#0c2030'
+          : wall.shadow
+            ? '#181818'
+            : '#181828';
+
+    // Helper for 8-bit wall rivets & top/bottom bevel + special stripes
+    const drawWallDecor = () => {
+      // Top highlight bevel & bottom dark bevel
+      ctx.fillStyle = wall.finale ? '#f8b800' : (wall.anti ? '#f83800' : '#7c7c7c');
+      ctx.fillRect(fTL.x + 2, fTL.y + 2, Math.max(0, wallW - 4), Math.max(2, Math.round(wallH * 0.05)));
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(fTL.x + 2, fBL.y - Math.max(2, Math.round(wallH * 0.06)), Math.max(0, wallW - 4), Math.max(2, Math.round(wallH * 0.06)));
+
+      // Anti-Wall hazard stripes along top bar
+      if (wall.anti && wallW > 24) {
+        const stripeW = Math.max(6, Math.round(wallW / 12));
+        const barH = Math.max(4, Math.round(wallH * 0.1));
+        for (let sx = fTL.x; sx < fTR.x; sx += stripeW * 2) {
+          ctx.fillStyle = '#f83800';
+          ctx.fillRect(sx, fTL.y, Math.min(stripeW, fTR.x - sx), barH);
+        }
+      }
+
+      // Morphing wall animated pixel scanline telegraph
+      if (wall.mutator === 'morph' && !wall.morphed) {
+        const scanFrac = (performance.now() * 0.0025) % 1;
+        const sy = fTL.y + scanFrac * wallH;
+        ctx.fillStyle = '#f8b800';
+        ctx.fillRect(fTL.x + 2, sy, Math.max(0, wallW - 4), 3);
+      }
+
+      // Corner pixel rivets when close enough
+      if (wallW > 60) {
+        const rv = Math.max(2, Math.round(wallH * 0.05));
+        ctx.fillStyle = '#bcbcbc';
+        ctx.fillRect(fTL.x + rv * 1.5, fTL.y + rv * 1.5, rv, rv);
+        ctx.fillRect(fTR.x - rv * 2.5, fTL.y + rv * 1.5, rv, rv);
+        ctx.fillRect(fTL.x + rv * 1.5, fBL.y - rv * 2.5, rv, rv);
+        ctx.fillRect(fTR.x - rv * 2.5, fBL.y - rv * 2.5, rv, rv);
+      }
+    };
+
     if (currentMode === 'v2') {
       if (!Array.isArray(wall.holes)) {
         ctx.restore();
         return;
       }
       ctx.strokeStyle = wall.finale
-        ? '#fbbf24'
+        ? '#f8b800'
         : wall.anti
-          ? '#fb7185'
+          ? '#f83800'
           : wall.wildcard
             ? getRainbowColor()
-            : 'rgba(130, 165, 240, 0.35)';
-      ctx.lineWidth = wall.finale || wall.tunnel ? 2 : 1.2;
+            : '#7c7c7c';
+      ctx.lineWidth = 2;
       ctx.stroke();
 
       const holeP = project(0, wh * 0.44, clampedFront);
       const holeRadiusPx = Math.min((wallW / wall.laneCount) * 0.34, wallH * 0.34);
+      const depthShiftY = Math.max(2, holeRadiusPx * 0.12);
 
       const holeVisualX = (i) => {
         let lanePos = i;
@@ -2242,6 +2686,18 @@
         return -tw / 2 + laneW * (lanePos + 0.5);
       };
 
+      // Recessed inner 3D cutout lip behind front face
+      for (let i = 0; i < wall.laneCount; i++) {
+        if (wall.hazardLane === i) continue;
+        const lx = holeVisualX(i);
+        const center = project(lx, wh * 0.44, clampedFront);
+        ctx.beginPath();
+        traceShapePath(ctx, wall.holes[i], center.x, holeP.y - depthShiftY, holeRadiusPx * 0.94, holeRadiusPx * 0.94, wall.anti);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = Math.max(2, holeRadiusPx * 0.14);
+        ctx.stroke();
+      }
+
       ctx.beginPath();
       ctx.rect(fTL.x, fTL.y, wallW, wallH);
       for (let i = 0; i < wall.laneCount; i++) {
@@ -2251,16 +2707,15 @@
         traceShapePath(ctx, wall.holes[i], center.x, holeP.y, holeRadiusPx, holeRadiusPx, wall.anti);
       }
 
-      const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
-      frontGrad.addColorStop(0, wall.anti ? '#261014' : '#18181d');
-      frontGrad.addColorStop(1, wall.anti ? '#14080a' : '#0f0f13');
-      ctx.fillStyle = frontGrad;
+      ctx.fillStyle = frontFaceFill;
       ctx.fill('evenodd');
+
+      drawWallDecor();
 
       // Panel dividers
       const laneW = tw / wall.laneCount;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = '#383838';
+      ctx.lineWidth = 2;
       for (let i = 1; i < wall.laneCount; i++) {
         const dx = -tw / 2 + laneW * i;
         const pT = project(dx, wh, clampedFront);
@@ -2272,73 +2727,73 @@
       }
 
       ctx.strokeStyle = wall.hit
-        ? '#ff3333'
+        ? '#f83800'
         : wall.finale
-          ? '#ffb000'
+          ? '#f8b800'
           : wall.anti
-            ? '#ff3333'
+            ? '#f83800'
             : wall.wildcard
               ? getRainbowColor()
               : matched
-                ? '#f2f0ea'
-                : '#32323a';
-      ctx.lineWidth = Math.max(1.2, (matched || wall.finale ? 3 : 2.2) * (PLAYER_Z / clampedFront));
+                ? '#fcfcfc'
+                : '#7c7c7c';
+      ctx.lineWidth = Math.max(2, (matched || wall.finale ? 4 : 2.5) * (PLAYER_Z / clampedFront));
       ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
 
       for (let i = 0; i < wall.laneCount; i++) {
         const lx = holeVisualX(i);
         const center = project(lx, wh * 0.44, clampedFront);
         if (wall.hazardLane === i) {
-          // Red trap panel
-          ctx.fillStyle = 'rgba(251, 113, 133, 0.24)';
           const panelW = wallW / wall.laneCount;
+          ctx.fillStyle = '#680800';
           ctx.fillRect(fTL.x + panelW * i + 2, fTL.y + 2, panelW - 4, wallH - 4);
-          ctx.fillStyle = '#fb7185';
-          ctx.font = `900 ${Math.max(10, Math.round(holeRadiusPx * 0.9))}px ui-monospace, monospace`;
+          ctx.fillStyle = '#f83800';
+          ctx.font = `${Math.max(8, Math.round(holeRadiusPx * 0.72))}px "Press Start 2P", monospace`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('✕', center.x, holeP.y);
+          ctx.fillText('X', center.x, holeP.y);
           continue;
         }
         const shape = wall.holes[i];
         const color = wall.wildcard
           ? getRainbowColor(i * 60)
           : wall.anti
-            ? '#fb7185'
+            ? '#f83800'
             : wall.shadow
-              ? '#e2e8f0'
+              ? '#fcfcfc'
               : SHAPES[shape].color;
         const isMatchedHole = matched && i === playerLane;
 
+        // Crisp dark outer rim + bright NES hole outline
         ctx.beginPath();
-        if (wall.anti) ctx.setLineDash([5, 3]);
+        if (wall.anti) ctx.setLineDash([6, 4]);
         traceShapePath(ctx, shape, center.x, holeP.y, holeRadiusPx, holeRadiusPx, wall.anti);
-        ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(1.5, Math.min(5.2, holeRadiusPx * (isMatchedHole ? 0.18 : 0.14)));
-        ctx.shadowColor = color;
-        ctx.shadowBlur = isMatchedHole ? 22 : (clampedFront < 12 ? 12 : 5);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = Math.max(4, Math.min(8, holeRadiusPx * 0.28));
+        ctx.stroke();
+
+        ctx.strokeStyle = isMatchedHole ? '#fcfcfc' : color;
+        ctx.lineWidth = Math.max(2, Math.min(5, holeRadiusPx * (isMatchedHole ? 0.2 : 0.15)));
         ctx.stroke();
         ctx.setLineDash([]);
-        ctx.shadowBlur = 0;
 
         if (wall.anti) {
-          ctx.fillStyle = '#fecdd3';
-          ctx.font = `900 ${Math.max(8, Math.round(holeRadiusPx * 0.55))}px ui-monospace, monospace`;
+          ctx.fillStyle = '#fcfcfc';
+          ctx.font = `${Math.max(8, Math.round(holeRadiusPx * 0.45))}px "Press Start 2P", monospace`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText('≠', center.x, holeP.y);
+          ctx.fillText('!=', center.x, holeP.y);
         }
       }
 
-      // Shift swap telegraph arrows for v2
       if (wall.mutator === 'shift' && wall.shiftProgress < 1) {
         const midX = (laneCenterX(wall.swapA, wall.laneCount) + laneCenterX(wall.swapB, wall.laneCount)) * 0.5;
-        const pTop = project(midX, wh + 0.12, clampedFront);
-        ctx.fillStyle = '#fbbf24';
-        ctx.font = `900 ${Math.max(10, Math.round(14 * (PLAYER_Z / clampedFront) * 1.4))}px ui-monospace, monospace`;
+        const pTop = project(midX, wh + 0.14, clampedFront);
+        ctx.fillStyle = '#f8b800';
+        ctx.font = `${Math.max(8, Math.round(12 * (PLAYER_Z / clampedFront) * 1.3))}px "Press Start 2P", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('⇄', pTop.x, pTop.y);
+        ctx.fillText('<>', pTop.x, pTop.y);
       }
     } else {
       if (!wall.shape || !SHAPES[wall.shape]) {
@@ -2348,9 +2803,9 @@
       const holeColor = wall.wildcard
         ? getRainbowColor()
         : wall.anti
-          ? '#fb7185'
+          ? '#f83800'
           : wall.shadow
-            ? '#e2e8f0'
+            ? '#fcfcfc'
             : SHAPES[wall.shape].color;
       const lanes = currentMode === 'v3' ? 3 : 1;
       const laneW = tw / lanes;
@@ -2363,7 +2818,7 @@
       const hfR = project(hl2, wh, clampedFront);
 
       ctx.fillStyle = holeColor;
-      ctx.globalAlpha = alpha * (wall.shadow ? 0.2 : 0.36);
+      ctx.globalAlpha = alpha * (wall.shadow ? 0.22 : 0.35);
       ctx.beginPath();
       ctx.moveTo(hbL.x, hbL.y);
       ctx.lineTo(hbR.x, hbR.y);
@@ -2374,11 +2829,11 @@
       ctx.globalAlpha = alpha;
 
       ctx.strokeStyle = wall.finale
-        ? '#fbbf24'
+        ? '#f8b800'
         : currentMode === 'v4'
           ? holeColor
-          : (wall.wildcard ? holeColor : 'rgba(130, 165, 240, 0.35)');
-      ctx.lineWidth = Math.max(1.2, 2 * (PLAYER_Z / clampedFront));
+          : (wall.wildcard ? holeColor : '#7c7c7c');
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(bTL.x, bTL.y);
       ctx.lineTo(bTR.x, bTR.y);
@@ -2390,102 +2845,109 @@
       const holeWorldX = -tw / 2 + laneW * (renderLanePos + 0.5);
       const holeCenter = project(holeWorldX, wh * 0.46, clampedFront);
       const holeRadiusPx = Math.min((wallW / lanes) * 0.33, wallH * 0.36);
+      const depthShiftY = Math.max(2, holeRadiusPx * 0.13);
+
+      // Recessed inner 3D cutout lip
+      ctx.beginPath();
+      traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y - depthShiftY, holeRadiusPx * 0.94, holeRadiusPx * 0.94, wall.anti);
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = Math.max(3, holeRadiusPx * 0.16);
+      ctx.stroke();
 
       ctx.beginPath();
       ctx.rect(fTL.x, fTL.y, wallW, wallH);
       traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx, holeRadiusPx, wall.anti);
 
-      const frontGrad = ctx.createLinearGradient(0, fTL.y, 0, fBL.y);
-      frontGrad.addColorStop(0, wall.anti ? '#261014' : '#18181d');
-      frontGrad.addColorStop(1, wall.anti ? '#14080a' : '#0f0f13');
-      ctx.fillStyle = frontGrad;
+      ctx.fillStyle = frontFaceFill;
       ctx.fill('evenodd');
 
+      drawWallDecor();
+
       ctx.strokeStyle = wall.hit
-        ? '#ff3333'
+        ? '#f83800'
         : wall.finale
-          ? '#ffb000'
+          ? '#f8b800'
           : wall.wildcard
             ? holeColor
             : matched
-              ? holeColor
-              : '#32323a';
-      ctx.lineWidth = Math.max(1.2, (matched || wall.finale ? 3.2 : 2.3) * (PLAYER_Z / clampedFront));
+              ? '#fcfcfc'
+              : '#7c7c7c';
+      ctx.lineWidth = Math.max(2, (matched || wall.finale ? 4 : 2.5) * (PLAYER_Z / clampedFront));
       ctx.strokeRect(fTL.x, fTL.y, wallW, wallH);
 
+      // Crisp double-outline cutout rim
       ctx.beginPath();
       if (wall.anti) ctx.setLineDash([6, 4]);
       traceShapePath(ctx, wall.shape, holeCenter.x, holeCenter.y, holeRadiusPx, holeRadiusPx, wall.anti);
-      ctx.strokeStyle = holeColor;
-      ctx.lineWidth = Math.max(1.8, Math.min(5.6, holeRadiusPx * (matched ? 0.19 : 0.14)));
-      ctx.shadowColor = holeColor;
-      ctx.shadowBlur = matched ? 24 : (clampedFront < 14 ? 14 : 6);
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = Math.max(4, Math.min(9, holeRadiusPx * 0.3));
+      ctx.stroke();
+
+      ctx.strokeStyle = matched ? '#fcfcfc' : holeColor;
+      ctx.lineWidth = Math.max(2, Math.min(5.5, holeRadiusPx * (matched ? 0.2 : 0.15)));
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.shadowBlur = 0;
 
-      // Wildcard "ANY" or Anti-Wall "≠" label
       if (wall.wildcard) {
-        ctx.fillStyle = '#ffffff';
-        ctx.font = `900 ${Math.max(8, Math.round(holeRadiusPx * 0.42))}px ui-monospace, monospace`;
+        ctx.fillStyle = '#fcfcfc';
+        ctx.font = `${Math.max(7, Math.round(holeRadiusPx * 0.34))}px "Press Start 2P", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText('ANY', holeCenter.x, holeCenter.y);
       } else if (wall.anti) {
-        ctx.fillStyle = '#fecdd3';
-        ctx.font = `900 ${Math.max(10, Math.round(holeRadiusPx * 0.6))}px ui-monospace, monospace`;
+        ctx.fillStyle = '#fcfcfc';
+        ctx.font = `${Math.max(8, Math.round(holeRadiusPx * 0.45))}px "Press Start 2P", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('≠', holeCenter.x, holeCenter.y);
+        ctx.fillText('!=', holeCenter.x, holeCenter.y);
       }
 
-      // Shift telegraph arrow (v3)
       if (wall.mutator === 'shift' && wall.shiftProgress < 1) {
-        const pTop = project(holeWorldX, wh + 0.14, clampedFront);
-        ctx.fillStyle = '#fbbf24';
-        ctx.font = `900 ${Math.max(11, Math.round(16 * (PLAYER_Z / clampedFront) * 1.4))}px ui-monospace, monospace`;
+        const pTop = project(holeWorldX, wh + 0.15, clampedFront);
+        ctx.fillStyle = '#f8b800';
+        ctx.font = `${Math.max(8, Math.round(12 * (PLAYER_Z / clampedFront) * 1.3))}px "Press Start 2P", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(wall.shiftDir > 0 ? '▶▶' : '◀◀', pTop.x, pTop.y);
+        ctx.fillText(wall.shiftDir > 0 ? '>>' : '<<', pTop.x, pTop.y);
       }
 
-      // Morph telegraph badge (v4 / v3) before flip
       if (wall.mutator === 'morph' && !wall.morphed && wall.targetShape) {
         const targetInfo = SHAPES[wall.targetShape];
-        const pTop = project(holeWorldX, wh + 0.16, clampedFront);
-        const badgeR = Math.max(6, Math.min(16, holeRadiusPx * 0.36));
+        const pTop = project(holeWorldX, wh + 0.18, clampedFront);
+        const badgeR = Math.max(7, Math.min(16, holeRadiusPx * 0.36));
         ctx.save();
-        ctx.strokeStyle = wall.shadow ? '#e2e8f0' : targetInfo.color;
-        ctx.lineWidth = Math.max(1.5, badgeR * 0.22);
-        ctx.shadowColor = targetInfo.color;
-        ctx.shadowBlur = 10;
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 4;
         ctx.beginPath();
         traceShapePath(ctx, wall.targetShape, pTop.x, pTop.y, badgeR);
+        ctx.stroke();
+        ctx.strokeStyle = wall.shadow ? '#fcfcfc' : targetInfo.color;
+        ctx.lineWidth = 2;
         ctx.stroke();
         ctx.restore();
       }
     }
 
-    // Tunnel / Act Finale top badge (only on the nearest upcoming wall so distant walls never overlap)
+    // Tunnel / Act Finale top badge (Press Start 2P)
     if (isNearest && clampedFront < 18 && (wall.tunnel || wall.finale)) {
-      const pTop = project(0, wh + 0.18, clampedFront);
-      const fontSize = Math.max(10, Math.min(16, Math.round(12 * (PLAYER_Z / clampedFront) * 1.45)));
+      const pTop = project(0, wh + 0.2, clampedFront);
+      const fontSize = Math.max(8, Math.min(12, Math.round(9 * (PLAYER_Z / clampedFront) * 1.35)));
       const label = wall.finale ? `FINALE ${wall.finaleIndex}/3` : 'HOLD TUNNEL';
-      const accent = wall.finale ? '#ffb000' : '#00e0ff';
-      ctx.font = `800 ${fontSize}px ui-monospace, monospace`;
+      const accent = wall.finale ? '#f8b800' : '#3cbcfc';
+      ctx.font = `${fontSize}px "Press Start 2P", monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const padX = Math.round(fontSize * 0.5);
-      const padY = Math.round(fontSize * 0.28);
+      const padX = Math.round(fontSize * 0.65);
+      const padY = Math.round(fontSize * 0.45);
       const boxW = ctx.measureText(label).width + padX * 2;
       const boxH = fontSize + padY * 2;
-      ctx.fillStyle = 'rgba(10, 10, 13, 0.92)';
+      ctx.fillStyle = '#000000';
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 1;
+      ctx.lineWidth = 2;
       ctx.fillRect(pTop.x - boxW / 2, pTop.y - boxH / 2, boxW, boxH);
       ctx.strokeRect(pTop.x - boxW / 2, pTop.y - boxH / 2, boxW, boxH);
       ctx.fillStyle = accent;
-      ctx.fillText(label, pTop.x, pTop.y + 0.5);
+      ctx.fillText(label, pTop.x, pTop.y + 1);
     }
 
     ctx.restore();
@@ -2499,93 +2961,122 @@
     const pFloor = project(playerX, 0, PLAYER_Z);
     const pObj = project(playerX, hoverY, PLAYER_Z);
     const baseR = (currentMode === 'v4' ? 34 : 30) * uiScale;
-    const r = baseR * (1 + morphPulse * 0.18);
+    const scaleX = 1 + morphPulse * 0.24;
+    const scaleY = 1 - morphPulse * 0.14;
+    const r = baseR;
 
     ctx.save();
 
-    // Floor shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-    ctx.beginPath();
-    ctx.ellipse(pFloor.x, pFloor.y, r * 0.92, r * 0.28, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Shield halo ring
-    if (hasShield) {
-      const haloR = r * (1.36 + Math.sin(runTime * 5) * 0.04 + shieldPulse * 0.25);
+    // 1. Boost / Fever 8-bit afterimage trail
+    for (let i = 0; i < playerTrail.length; i++) {
+      const tr = playerTrail[i];
+      const frac = tr.life / tr.maxLife;
       ctx.save();
+      ctx.globalAlpha = frac * 0.42;
+      ctx.strokeStyle = tr.color;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(pObj.x, pObj.y, haloR, 0, Math.PI * 2);
-      ctx.strokeStyle = '#22d3ee';
-      ctx.lineWidth = Math.max(2, 2.8 * uiScale);
-      ctx.shadowColor = '#22d3ee';
-      ctx.shadowBlur = 16;
-      ctx.globalAlpha = 0.78;
+      traceShapePath(ctx, tr.shape, tr.x, tr.y + (1 - frac) * 14, baseR * (0.85 + frac * 0.15));
       ctx.stroke();
       ctx.restore();
     }
 
-    // Phase / Ghost aura ring
-    if (phaseAuraTimer > 0 || phaseCharges > 0) {
-      const ghostR = r * (1.52 + Math.sin(runTime * 7) * 0.05);
-      ctx.save();
+    // 2. Crisp pixel floor shadow
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(
+      Math.round(pFloor.x - r * 0.85),
+      Math.round(pFloor.y - r * 0.14),
+      Math.round(r * 1.7),
+      Math.max(4, Math.round(r * 0.28))
+    );
+
+    // 3. Shield halo ring (crisp NES cyan, no blur)
+    if (hasShield) {
+      const haloR = r * (1.34 + Math.sin(runTime * 5) * 0.04 + shieldPulse * 0.22);
+      ctx.strokeStyle = '#3cbcfc';
+      ctx.lineWidth = 3;
       ctx.beginPath();
+      ctx.arc(pObj.x, pObj.y, haloR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // 4. Phase / Ghost aura ring
+    if (phaseAuraTimer > 0 || phaseCharges > 0) {
+      const ghostR = r * (1.5 + Math.sin(runTime * 7) * 0.05);
+      ctx.save();
       ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#f85898';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
       ctx.arc(pObj.x, pObj.y, ghostR, 0, Math.PI * 2);
-      ctx.strokeStyle = '#c4b5fd';
-      ctx.lineWidth = Math.max(1.8, 2.4 * uiScale);
-      ctx.shadowColor = '#a78bfa';
-      ctx.shadowBlur = 14;
-      ctx.globalAlpha = phaseAuraTimer > 0 ? 0.9 : 0.55;
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
     }
 
-    // Magnet emerald ring
+    // 5. Magnet emerald ring
     if (magnetTimer > 0) {
-      const magR = r * (1.68 + Math.sin(runTime * 9) * 0.06);
-      ctx.save();
+      const magR = r * (1.66 + Math.sin(runTime * 9) * 0.06);
+      ctx.strokeStyle = '#58f898';
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(pObj.x, pObj.y, magR, 0, Math.PI * 2);
-      ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = Math.max(1.5, 2 * uiScale);
-      ctx.globalAlpha = 0.55;
+      ctx.stroke();
+    }
+
+    // Apply banking tilt + morph squash-and-stretch
+    ctx.translate(pObj.x, pObj.y);
+    ctx.rotate(playerTilt);
+    ctx.scale(scaleX, scaleY);
+
+    // 6. 3D drop extrusion (chunky NES shadow slab)
+    ctx.beginPath();
+    traceShapePath(ctx, playerShape, 0, 7 * uiScale, r);
+    ctx.fillStyle = '#000000';
+    ctx.fill();
+    ctx.strokeStyle = info.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 7. Main player shape (crisp black outline + NES fill + bright rim)
+    ctx.beginPath();
+    traceShapePath(ctx, playerShape, 0, 0, r);
+    ctx.fillStyle = '#0c1020';
+    ctx.fill();
+
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = Math.max(6, 7 * uiScale);
+    ctx.stroke();
+
+    ctx.strokeStyle = feverActive ? '#f8b800' : info.color;
+    ctx.lineWidth = Math.max(3, 4.5 * uiScale);
+    ctx.stroke();
+
+    // Inner bright core + pixel specular highlight
+    ctx.beginPath();
+    traceShapePath(ctx, playerShape, 0, 0, r * 0.44);
+    ctx.fillStyle = morphPulse > 0.25 ? '#fcfcfc' : info.color;
+    ctx.fill();
+
+    ctx.fillStyle = '#fcfcfc';
+    ctx.fillRect(Math.round(-r * 0.22), Math.round(-r * 0.24), Math.max(3, Math.round(r * 0.16)), Math.max(3, Math.round(r * 0.12)));
+
+    ctx.restore();
+  }
+
+  function drawShockwaves() {
+    for (const sw of shockwaves) {
+      const t = 1 - sw.life / sw.maxLife;
+      const curR = sw.r + (sw.maxR - sw.r) * t;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = Math.max(2, Math.round(5 * (1 - t)));
+      ctx.beginPath();
+      traceShapePath(ctx, sw.shape, sw.x, sw.y, curR);
       ctx.stroke();
       ctx.restore();
     }
-
-    // 3D drop extrusion
-    ctx.beginPath();
-    traceShapePath(ctx, playerShape, pObj.x, pObj.y + 6 * uiScale, r);
-    ctx.fillStyle = 'rgba(10, 15, 28, 0.9)';
-    ctx.fill();
-    ctx.strokeStyle = info.color;
-    ctx.globalAlpha = 0.45;
-    ctx.lineWidth = Math.max(1.5, 2 * uiScale);
-    ctx.stroke();
-
-    // Main player shape
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    traceShapePath(ctx, playerShape, pObj.x, pObj.y, r);
-    ctx.fillStyle = 'rgba(17, 25, 45, 0.92)';
-    ctx.fill();
-
-    ctx.strokeStyle = info.color;
-    ctx.lineWidth = Math.max(2.5, 4.5 * uiScale);
-    ctx.shadowColor = feverActive ? '#fbbf24' : info.color;
-    ctx.shadowBlur = 18 + morphPulse * 14 + (feverActive ? 8 : 0);
-    ctx.stroke();
-
-    // Inner core
-    ctx.shadowBlur = 0;
-    ctx.beginPath();
-    traceShapePath(ctx, playerShape, pObj.x, pObj.y, r * 0.48);
-    ctx.fillStyle = info.color;
-    ctx.globalAlpha = 0.28 + morphPulse * 0.25;
-    ctx.fill();
-
-    ctx.restore();
   }
 
   function drawParticles() {
@@ -2593,26 +3084,36 @@
       const alpha = Math.max(0, p.life / p.maxLife);
       ctx.save();
       ctx.globalAlpha = alpha;
+      const sz = Math.round(p.size);
+      const px = Math.round(p.x - sz / 2);
+      const py = Math.round(p.y - sz / 2);
+      if (p.chunk) {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(px - 2, py - 2, sz + 4, sz + 4);
+      }
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+      ctx.fillRect(px, py, sz, sz);
       ctx.restore();
     }
   }
 
   function drawFloatTexts() {
-    const fontSize = Math.max(13, Math.round(18 * uiScale));
+    const fontSize = Math.max(10, Math.round(13 * uiScale));
+    ctx.save();
+    ctx.font = `${fontSize}px "Press Start 2P", monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     for (const ft of floatTexts) {
       const alpha = Math.max(0, ft.life / ft.maxLife);
-      ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = `800 ${fontSize}px ui-monospace, monospace`;
-      ctx.textAlign = 'center';
+      const fx = Math.round(ft.x);
+      const fy = Math.round(ft.y);
+      ctx.fillStyle = '#000000';
+      ctx.fillText(ft.text, fx + 2, fy + 2);
       ctx.fillStyle = ft.color;
-      ctx.shadowColor = ft.color;
-      ctx.shadowBlur = 10;
-      ctx.fillText(ft.text, ft.x, ft.y);
-      ctx.restore();
+      ctx.fillText(ft.text, fx, fy);
     }
+    ctx.restore();
   }
 
   // Main loop
@@ -2675,6 +3176,15 @@
     }
 
     if (state === 'paused') return;
+
+    // Brief arcade hitstop freeze for crunchy impact
+    if (hitstopTimer > 0) {
+      hitstopTimer = Math.max(0, hitstopTimer - dt);
+      if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+      return;
+    }
+
+    if (beatPulse > 0) beatPulse = Math.max(0, beatPulse - dt * 5);
 
     // Timers
     if (autoSlowTimer > 0) {
@@ -2751,8 +3261,32 @@
 
     if (state === 'playing') {
       const targetX = laneCenterX(playerLane, activeLaneCount);
+      const prevPlayerX = playerX;
       const lerpFactor = 1 - Math.exp(-22 * dt);
       playerX += (targetX - playerX) * lerpFactor;
+      const velX = dt > 0 ? (playerX - prevPlayerX) / dt : 0;
+      const targetTilt = Math.max(-0.26, Math.min(0.26, velX * 0.045));
+      playerTilt += (targetTilt - playerTilt) * (1 - Math.exp(-16 * dt));
+
+      // Spawn stepped 8-bit afterimage trail during Boost or Fever
+      if (getBoostScale() > 1 || feverActive) {
+        trailSpawnAccum += dt;
+        if (trailSpawnAccum >= 0.04) {
+          trailSpawnAccum = 0;
+          const baseHover = currentMode === 'v4' ? 0.42 : 0.34;
+          const hoverY = baseHover + Math.sin(playerBounce) * 0.035;
+          const pTrail = project(playerX, hoverY, PLAYER_Z);
+          playerTrail.push({
+            x: pTrail.x,
+            y: pTrail.y,
+            shape: playerShape,
+            color: getBoostScale() > 1 ? '#3cbcfc' : '#f8b800',
+            life: 0.18,
+            maxLife: 0.18,
+          });
+          if (playerTrail.length > 6) playerTrail.shift();
+        }
+      }
 
       // Update & collect bonus orbs / power-ups / Morph Run pulse rings
       for (const orb of orbs) {
@@ -2991,6 +3525,8 @@
         const p = project(playerX, 0.38, PLAYER_Z);
         const burstColor = w.wildcard ? getRainbowColor() : SHAPES[playerShape].color;
         addParticles(p.x, p.y, burstColor, w.wildcard ? 26 : 18, 240);
+        addShockwave(p.x, p.y, playerShape, isClutch ? '#f8b800' : burstColor, 30 * uiScale);
+        if (isClutch) hitstopTimer = Math.max(hitstopTimer, 0.028);
 
         if (w.wildcard) {
           addFloatText(`WILDCARD +${gained}`, '#ffb000', p.x, p.y - 40);
@@ -3097,6 +3633,16 @@
       if (p.life <= 0) particles.splice(i, 1);
     }
 
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      shockwaves[i].life -= dt;
+      if (shockwaves[i].life <= 0) shockwaves.splice(i, 1);
+    }
+
+    for (let i = playerTrail.length - 1; i >= 0; i--) {
+      playerTrail[i].life -= dt;
+      if (playerTrail[i].life <= 0) playerTrail.splice(i, 1);
+    }
+
     for (let i = floatTexts.length - 1; i >= 0; i--) {
       const ft = floatTexts[i];
       ft.y += ft.vy * dt;
@@ -3108,20 +3654,22 @@
   function render() {
     ctx.save();
     if (shakeTime > 0) {
-      const dx = (Math.random() - 0.5) * shakeIntensity * 2;
-      const dy = (Math.random() - 0.5) * shakeIntensity * 2;
+      const dx = Math.round((Math.random() - 0.5) * shakeIntensity * 2);
+      const dy = Math.round((Math.random() - 0.5) * shakeIntensity * 2);
       ctx.translate(dx, dy);
     }
 
     drawBackgroundAndTrack();
 
-    // Find nearest upcoming wall for matched-wall glow
+    // Find nearest upcoming wall for matched-wall glow & alignment guide
     let nearestWall = null;
     for (const w of walls) {
       if (!w.passed && w.z > PLAYER_Z) {
         if (!nearestWall || w.z < nearestWall.z) nearestWall = w;
       }
     }
+
+    drawAlignmentGuide(nearestWall);
 
     // Depth-sort walls and orbs behind player
     const backDrawables = [];
@@ -3139,6 +3687,7 @@
     }
 
     drawPlayerObject();
+    drawShockwaves();
 
     // Walls & orbs passing in front of player
     const frontWalls = walls.filter((w) => w.z <= PLAYER_Z).sort((a, b) => b.z - a.z);

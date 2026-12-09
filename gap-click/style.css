@@ -168,9 +168,8 @@ button:focus-visible {
 .next-shape-icon {
   width: 14px;
   height: 14px;
-  fill: none;
-  stroke: var(--triangle);
-  stroke-width: 3;
+  fill: var(--triangle);
+  stroke: none;
 }
 
 .shape-pill-val {
@@ -183,9 +182,8 @@ button:focus-visible {
 .mini-shape-icon {
   width: 18px;
   height: 18px;
-  fill: none;
-  stroke: var(--circle);
-  stroke-width: 3;
+  fill: var(--circle);
+  stroke: none;
 }
 
 .stat {
@@ -240,19 +238,25 @@ button:focus-visible {
   background: var(--nes-black);
 }
 
-/* Subtle CRT Scanlines */
+/* Subtle CRT Scanlines + Corner Vignette */
 .stage-wrap::after {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0) 0px,
-    rgba(0, 0, 0, 0) 2px,
-    rgba(0, 0, 0, 0.14) 2px,
-    rgba(0, 0, 0, 0.14) 4px
-  );
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 0px,
+      rgba(0, 0, 0, 0) 2px,
+      rgba(0, 0, 0, 0.16) 2px,
+      rgba(0, 0, 0, 0.16) 4px
+    ),
+    radial-gradient(
+      ellipse at center,
+      rgba(0, 0, 0, 0) 64%,
+      rgba(0, 0, 0, 0.36) 100%
+    );
   z-index: 12;
 }
 
@@ -261,6 +265,46 @@ button:focus-visible {
   height: 100%;
   display: block;
   touch-action: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* 20-Wall Act Progress Bar */
+.act-progress-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  padding: 2px 4px;
+  background: rgba(0, 0, 0, 0.85);
+  border-bottom: 2px solid var(--nes-gray-dark);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.act-progress-pips {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(20, 1fr);
+  gap: 2px;
+}
+
+.act-pip {
+  background: #202028;
+}
+
+.act-pip.filled {
+  background: var(--nes-cyan);
+}
+
+.act-pip.finale {
+  background: #3a2400;
+}
+
+.act-pip.finale.filled {
+  background: var(--nes-gold);
 }
 
 .stage-wrap.clickable #game-canvas {
@@ -286,22 +330,23 @@ button:focus-visible {
 /* In-Game NES Status Row */
 .stage-hud-left {
   position: absolute;
-  top: 12px;
+  top: 18px;
   left: 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   max-width: 68%;
   pointer-events: none;
   z-index: 5;
 }
 
 .stage-pill {
-  padding: 6px 10px;
-  font-size: 11px;
-  background: var(--nes-black);
-  border: 3px solid var(--nes-white);
+  padding: 4px 8px;
+  font-size: 9px;
+  background: rgba(0, 0, 0, 0.88);
+  border: 2px solid var(--nes-white);
+  box-shadow: 2px 2px 0 var(--nes-black);
   color: var(--nes-white);
 }
 
@@ -318,12 +363,12 @@ button:focus-visible {
 /* Right Action Gauges */
 .stage-hud-right {
   position: absolute;
-  top: 12px;
+  top: 18px;
   right: 12px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 8px;
+  gap: 6px;
   z-index: 6;
 }
 
@@ -331,26 +376,51 @@ button:focus-visible {
 .burst-btn,
 .boost-btn {
   position: relative;
-  width: 152px;
-  height: 36px;
+  width: 144px;
+  height: 32px;
   cursor: pointer;
   overflow: hidden;
   padding: 0;
   border: 3px solid var(--nes-white);
+  box-shadow: 3px 3px 0 var(--nes-black);
   background: var(--nes-black);
   color: var(--nes-white);
 }
 
-.focus-btn.ready { border-color: var(--nes-magenta); }
+.focus-btn.ready {
+  border-color: var(--nes-magenta);
+  animation: nesBorderPulse 0.6s steps(2, start) infinite;
+}
 .focus-btn.active { background: var(--nes-magenta); color: var(--nes-black); }
-.burst-btn { border-color: var(--nes-gold); background: var(--nes-red); color: var(--nes-white); }
+.burst-btn {
+  border-color: var(--nes-gold);
+  background: var(--nes-red);
+  color: var(--nes-white);
+  animation: nesBorderPulse 0.45s steps(2, start) infinite;
+}
 .boost-btn.active { border-color: var(--nes-cyan); background: var(--nes-cyan); color: var(--nes-black); }
 
 .focus-fill {
   position: absolute;
   inset: 0 auto 0 0;
   width: 0%;
-  background: var(--nes-blue);
+  background: repeating-linear-gradient(
+    to right,
+    var(--nes-blue) 0px,
+    var(--nes-blue) 8px,
+    var(--nes-black) 8px,
+    var(--nes-black) 10px
+  );
+}
+
+.focus-btn.ready .focus-fill {
+  background: repeating-linear-gradient(
+    to right,
+    var(--nes-magenta) 0px,
+    var(--nes-magenta) 8px,
+    var(--nes-black) 8px,
+    var(--nes-black) 10px
+  );
 }
 
 .focus-content {
@@ -430,7 +500,12 @@ button:focus-visible {
 .overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.92);
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.72) 0%,
+    rgba(0, 0, 0, 0.58) 45%,
+    rgba(0, 0, 0, 0.82) 100%
+  );
   display: flex;
   align-items: center;
   justify-content: center;
@@ -545,6 +620,44 @@ button:focus-visible {
 .overlay-score strong {
   font-size: 16px;
   color: var(--nes-white);
+}
+
+/* Game Over Medal / Act Progress Strip */
+.gameover-progress {
+  width: 100%;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 9px;
+  color: var(--nes-gold);
+}
+
+.gp-track {
+  width: 100%;
+  height: 12px;
+  background: #181820;
+  border: 2px solid var(--nes-gray-light);
+  padding: 1px;
+}
+
+.gp-fill {
+  height: 100%;
+  width: 0%;
+  background: repeating-linear-gradient(
+    to right,
+    var(--nes-gold) 0px,
+    var(--nes-gold) 8px,
+    var(--nes-black) 8px,
+    var(--nes-black) 10px
+  );
 }
 
 /* Classic NES Vertical Cursor Mode Select */
@@ -835,6 +948,11 @@ kbd {
   50%, 100% { opacity: 0; }
 }
 
+@keyframes nesBorderPulse {
+  0%, 49% { border-color: var(--nes-gold); }
+  50%, 100% { border-color: var(--nes-white); }
+}
+
 /* NES Controller Deck */
 .controls {
   padding: 8px;
@@ -881,7 +999,7 @@ kbd {
 .steer-btn,
 .shape-btn {
   position: relative;
-  height: 66px;
+  height: 50px;
   border: 3px solid var(--nes-gray);
   border-bottom: 5px solid var(--nes-black);
   background: var(--nes-black);
@@ -936,13 +1054,10 @@ kbd {
 .steer-arrow { font-size: 20px; }
 
 .shape-icon {
-  width: 34px;
-  height: 34px;
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 5;
-  stroke-linejoin: miter;
-  stroke-linecap: square;
+  width: 28px;
+  height: 28px;
+  fill: var(--accent);
+  stroke: none;
 }
 
 .key-hint {
@@ -984,6 +1099,17 @@ kbd {
   .controls .key-hint,
   .focus-key {
     display: none;
+  }
+
+  .lane-btn,
+  .steer-btn,
+  .shape-btn {
+    height: 64px;
+  }
+
+  .shape-icon {
+    width: 34px;
+    height: 34px;
   }
 }
 
