@@ -47,6 +47,20 @@
 
     <!-- Mario Maker–Style Editor Chrome (hidden during normal play) -->
     <section class="editor-chrome hidden" id="editor-chrome" aria-label="Level Editor Toolbar">
+      <!-- Local Author Bar (auto-shown when running author-server.mjs) -->
+      <div class="author-bar hidden" id="author-bar" aria-label="Author Mode Controls">
+        <div class="author-bar-left">
+          <span class="author-pill">&#9733; AUTHOR MODE</span>
+          <span class="author-slot" id="author-slot-label">New Trail</span>
+          <input id="ed-subtitle" class="ed-input author-subtitle-input" type="text" maxlength="40" placeholder="Trail subtitle (e.g. Golden Morning Hike)" aria-label="Trail subtitle" />
+        </div>
+        <div class="author-bar-actions">
+          <button id="author-manage-campaign" class="ed-btn ed-btn-sm" type="button" title="Add, reorder, duplicate, or edit official campaign trails">&#128218; Campaign Trails</button>
+          <button id="author-add-as-new" class="ed-btn ed-btn-sm" type="button" title="Append current level as a brand new official campaign trail">+ Add as New Trail</button>
+          <button id="author-save-game" class="ed-btn ed-btn-sm author-save-btn" type="button" title="Save spritesheets to assets/ and write campaign.json">&#128190; Save to Game</button>
+        </div>
+      </div>
+
       <div class="editor-top-row">
         <div class="editor-meta">
           <input id="ed-name" class="ed-input" type="text" maxlength="32" value="My Woodland Trail" aria-label="Course name" />
@@ -62,6 +76,7 @@
           </select>
         </div>
         <div class="editor-actions">
+          <button id="ed-new-object" class="ed-btn ed-btn-accent" type="button" title="Create a new custom object with image or spritesheet">&#10024; + New Object</button>
           <button id="ed-undo" class="ed-btn" type="button" title="Undo (Ctrl/Cmd+Z)">&#8630;</button>
           <button id="ed-redo" class="ed-btn" type="button" title="Redo (Ctrl/Cmd+Y)">&#8631;</button>
           <button id="ed-courses" class="ed-btn" type="button" title="Save, load, or remix courses">&#128193; Courses</button>
@@ -72,6 +87,21 @@
       </div>
 
       <div class="editor-palette" id="editor-palette" role="toolbar" aria-label="Level elements"></div>
+
+      <!-- Selected Object Inspector Bar (shown when an object is selected with Select tool) -->
+      <div class="editor-inspector hidden" id="editor-inspector" aria-label="Selected object inspector">
+        <div class="inspector-header">
+          <span class="inspector-badge" id="insp-badge">OBJECT</span>
+          <strong class="inspector-title" id="insp-title">Selected Object</strong>
+        </div>
+        <div class="inspector-fields" id="insp-fields"></div>
+        <div class="inspector-actions">
+          <button id="insp-edit-type" class="ed-btn ed-btn-accent hidden" type="button" title="Edit this custom object's sprite & defaults">&#9998; Edit Type</button>
+          <button id="insp-duplicate" class="ed-btn" type="button" title="Duplicate this object">&#10064; Duplicate</button>
+          <button id="insp-delete" class="ed-btn ed-btn-danger" type="button" title="Delete selected object (Del)">&#128465;</button>
+          <button id="insp-close" class="ed-btn" type="button" title="Deselect (Esc)">&times;</button>
+        </div>
+      </div>
     </section>
 
     <main class="stage-wrap">
@@ -121,7 +151,21 @@
           <h2>My Trails &amp; Templates</h2>
           <div class="courses-save-row">
             <button id="cb-save-current" class="primary-btn" type="button">&#128190; Save Current Trail</button>
+            <button id="cb-export-json" class="ed-btn" type="button" title="Download trail + custom objects as JSON">&#11015; Export JSON</button>
+            <button id="cb-import-json" class="ed-btn" type="button" title="Import a trail JSON file">&#11014; Import JSON</button>
+            <input id="cb-import-file" type="file" accept=".json,application/json" class="hidden" />
             <button id="cb-close" class="secondary-btn" type="button">Close</button>
+          </div>
+          <div class="courses-section author-campaign-section hidden" id="cb-author-section">
+            <div class="author-section-head">
+              <h3>&#9733; Official Game Campaign (campaign.json)</h3>
+              <div class="author-section-btns">
+                <button id="cb-campaign-new" class="ed-btn ed-btn-sm" type="button">+ Blank Trail</button>
+                <button id="cb-campaign-add-cur" class="ed-btn ed-btn-sm" type="button">+ Add Current</button>
+                <button id="cb-campaign-save-disk" class="ed-btn ed-btn-sm author-save-btn" type="button">&#128190; Save to Disk</button>
+              </div>
+            </div>
+            <div id="cb-campaign-list" class="courses-list"></div>
           </div>
           <div class="courses-section">
             <h3>Saved Custom Trails</h3>
@@ -145,6 +189,227 @@
     <footer class="bottom-hint" id="bottom-hint">
       <span>Tip: Press <strong>F</strong> or <strong>Shift</strong> to throw carrots at hedgehogs &bull; Collect woodland hearts &amp; light lanterns to restore health &bull; Bounce on red mushrooms</span>
     </footer>
+  </div>
+
+  <!-- Custom Object Studio Modal (Full-viewport for comfortable sprite & config editing) -->
+  <div class="studio-backdrop hidden" id="object-studio-modal" role="dialog" aria-modal="true" aria-labelledby="studio-title">
+    <div class="studio-dialog">
+      <div class="studio-header">
+        <div class="studio-header-left">
+          <span class="overlay-badge">OBJECT STUDIO</span>
+          <h2 id="studio-title">Create Custom Object</h2>
+        </div>
+        <button id="studio-close" class="icon-btn" type="button" aria-label="Close Object Studio">&times;</button>
+      </div>
+
+      <div class="studio-body">
+        <!-- Left Column: Live Animation Preview + Upload + Spritesheet Slicer -->
+        <div class="studio-left">
+          <div class="studio-preview-card">
+            <div class="studio-section-bar">
+              <span class="studio-label">Live Animation Preview</span>
+              <div class="studio-preview-controls">
+                <button id="studio-anim-play" class="ed-btn ed-btn-sm" type="button" title="Play / Pause animation">&#9208; Pause</button>
+                <button id="studio-anim-action" class="ed-btn ed-btn-sm" type="button" title="Preview action / bounce / jump row">&#9889; Action</button>
+                <button id="studio-anim-flip" class="ed-btn ed-btn-sm" type="button" title="Test moving left vs. moving right in game">&#8644; Moving &rarr;</button>
+              </div>
+            </div>
+            <div class="studio-preview-stage">
+              <canvas id="studio-preview-canvas" width="320" height="190"></canvas>
+              <span class="studio-dir-pill" id="studio-dir-pill">Preview: Moving &rarr;</span>
+              <span class="studio-frame-pill" id="studio-frame-pill">Single Image</span>
+            </div>
+          </div>
+
+          <div class="studio-upload-card">
+            <div class="studio-section-bar">
+              <span class="studio-label">Image or Spritesheet</span>
+              <span class="studio-img-meta" id="studio-img-meta">No image selected</span>
+            </div>
+
+            <div class="studio-dropzone" id="studio-dropzone" tabindex="0" role="button" aria-label="Upload image or spritesheet">
+              <input id="studio-file-input" type="file" accept="image/png,image/webp,image/gif,image/jpeg,image/svg+xml" class="hidden" />
+              <div class="dropzone-icon">&#128444;</div>
+              <div class="dropzone-text"><strong>Drop PNG / JPEG Spritesheet here</strong> or click to browse</div>
+              <div class="dropzone-sub">Supports transparent PNGs &amp; Gemini/AI JPEG sheets (auto background removal &amp; frame align!)</div>
+            </div>
+
+            <div class="studio-sample-row">
+              <span class="studio-micro-label">Quick try:</span>
+              <button id="studio-sample-camper" class="ed-btn ed-btn-sm" type="button">Camper Sheet (8&times;2)</button>
+              <button id="studio-sample-throw" class="ed-btn ed-btn-sm" type="button">Camper Throw (8&times;1)</button>
+              <button id="studio-clear-img" class="ed-btn ed-btn-sm ed-btn-danger hidden" type="button">Clear Image</button>
+            </div>
+          </div>
+
+          <div class="studio-cleanup-card hidden" id="studio-cleanup-card">
+            <div class="studio-section-bar">
+              <span class="studio-label">Background &amp; Frame Cleanup</span>
+              <button id="studio-autodetect-btn" class="ed-btn ed-btn-sm ed-btn-accent" type="button" title="Auto-detect spritesheet columns and rows from cleaned frames">&#10024; Auto-Detect Grid</button>
+            </div>
+
+            <div class="studio-cleanup-toggles">
+              <label class="studio-inline-check">
+                <input id="studio-bg-remove" type="checkbox" />
+                <span>Remove Background</span>
+              </label>
+              <label class="studio-inline-check">
+                <input id="studio-auto-trim" type="checkbox" />
+                <span>Auto-Trim &amp; Align Frames</span>
+              </label>
+            </div>
+
+            <div class="studio-cleanup-controls hidden" id="studio-bg-controls">
+              <div class="studio-cleanup-row">
+                <label class="studio-field">
+                  <span>Method</span>
+                  <select id="studio-bg-mode" class="ed-select">
+                    <option value="flood">Edge Flood-Fill (Safe)</option>
+                    <option value="global">Global Color Key</option>
+                  </select>
+                </label>
+                <label class="studio-field studio-bg-swatch-field">
+                  <span>BG Color</span>
+                  <div class="studio-swatch-row">
+                    <input id="studio-bg-color" class="studio-color-input" type="color" value="#f8f6ef" />
+                    <button id="studio-bg-resample" class="ed-btn ed-btn-sm" type="button" title="Re-sample color from image corners">Auto</button>
+                  </div>
+                </label>
+              </div>
+              <div class="studio-cleanup-row">
+                <label class="studio-field">
+                  <span>Tolerance <strong id="studio-bg-tol-val">34</strong></span>
+                  <input id="studio-bg-tol" type="range" min="4" max="90" step="1" value="34" />
+                </label>
+                <label class="studio-field">
+                  <span>Edge Softness <strong id="studio-bg-soft-val">12</strong></span>
+                  <input id="studio-bg-soft" type="range" min="0" max="30" step="1" value="12" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="studio-slicer-card hidden" id="studio-slicer-card">
+            <div class="studio-section-bar">
+              <span class="studio-label">Spritesheet Grid Slicer</span>
+              <span class="studio-img-meta" id="studio-cell-meta">Cell: 0 &times; 0 px</span>
+            </div>
+            <div class="studio-slicer-wrap">
+              <canvas id="studio-slicer-canvas" width="320" height="130"></canvas>
+            </div>
+            <div class="studio-slicer-presets">
+              <span class="studio-micro-label">Presets:</span>
+              <button class="ed-btn ed-btn-sm studio-grid-preset" data-cols="4" data-rows="1" type="button">4&times;1</button>
+              <button class="ed-btn ed-btn-sm studio-grid-preset" data-cols="6" data-rows="1" type="button">6&times;1</button>
+              <button class="ed-btn ed-btn-sm studio-grid-preset" data-cols="8" data-rows="1" type="button">8&times;1</button>
+              <button class="ed-btn ed-btn-sm studio-grid-preset" data-cols="6" data-rows="2" type="button">6&times;2</button>
+              <button class="ed-btn ed-btn-sm studio-grid-preset" data-cols="8" data-rows="2" type="button">8&times;2</button>
+              <button class="ed-btn ed-btn-sm studio-grid-preset" data-cols="4" data-rows="2" type="button">4&times;2</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Identity, Object Type, Sprite/Animation Config, Type-Specific Config -->
+        <div class="studio-right">
+          <div class="studio-group">
+            <label class="studio-label" for="studio-name">Object Name</label>
+            <div class="studio-name-row">
+              <input id="studio-name" class="ed-input studio-name-input" type="text" maxlength="24" placeholder="e.g. Forest Owl, Trampoline, Fire Sprite" />
+              <input id="studio-icon" class="ed-input studio-icon-input" type="text" maxlength="4" title="Fallback icon when no image is set" aria-label="Fallback icon" />
+              <input id="studio-tint" class="studio-color-input" type="color" value="#f2a649" title="Fallback color" aria-label="Fallback color" />
+            </div>
+          </div>
+
+          <div class="studio-group">
+            <span class="studio-label">Object Type (Behavior)</span>
+            <div class="studio-type-grid" id="studio-type-grid"></div>
+            <p class="studio-type-desc" id="studio-type-desc"></p>
+          </div>
+
+          <div class="studio-group">
+            <div class="studio-section-bar">
+              <span class="studio-label">Sprite &amp; Animation</span>
+              <div class="studio-segmented" role="radiogroup" aria-label="Sprite mode">
+                <button id="studio-mode-single" class="seg-btn active" type="button" data-mode="single">Single Image</button>
+                <button id="studio-mode-sheet" class="seg-btn" type="button" data-mode="spritesheet">Spritesheet</button>
+              </div>
+            </div>
+
+            <div class="studio-field-grid">
+              <label class="studio-field">
+                <span>Draw Width (px)</span>
+                <input id="studio-draw-w" class="ed-input" type="number" min="16" max="320" step="2" value="56" />
+              </label>
+              <label class="studio-field">
+                <span>Draw Height (px)</span>
+                <input id="studio-draw-h" class="ed-input" type="number" min="16" max="320" step="2" value="56" />
+              </label>
+              <label class="studio-field studio-check-field">
+                <input id="studio-lock-aspect" type="checkbox" checked />
+                <span>Lock Aspect</span>
+              </label>
+              <label class="studio-field" title="Which direction does your raw sprite image face?">
+                <span>Sprite Art Faces</span>
+                <select id="studio-facing" class="ed-select">
+                  <option value="1">Image faces Right (&rarr;)</option>
+                  <option value="-1">Image faces Left (&larr;)</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="studio-sheet-fields hidden" id="studio-sheet-fields">
+              <div class="studio-field-grid">
+                <label class="studio-field">
+                  <span>Columns</span>
+                  <input id="studio-cols" class="ed-input" type="number" min="1" max="32" value="8" />
+                </label>
+                <label class="studio-field">
+                  <span>Rows</span>
+                  <input id="studio-rows" class="ed-input" type="number" min="1" max="16" value="1" />
+                </label>
+                <label class="studio-field">
+                  <span>FPS <strong id="studio-fps-val">10</strong></span>
+                  <input id="studio-fps" type="range" min="1" max="24" step="1" value="10" />
+                </label>
+                <label class="studio-field">
+                  <span>Playback</span>
+                  <select id="studio-loop-mode" class="ed-select">
+                    <option value="loop">Loop Row</option>
+                    <option value="pingpong">Ping-Pong</option>
+                    <option value="all_rows">All Rows Sequential</option>
+                  </select>
+                </label>
+                <label class="studio-field">
+                  <span>Idle / Walk Row</span>
+                  <input id="studio-idle-row" class="ed-input" type="number" min="0" max="15" value="0" />
+                </label>
+                <label class="studio-field">
+                  <span>Action / Jump Row</span>
+                  <input id="studio-action-row" class="ed-input" type="number" min="0" max="15" value="0" />
+                </label>
+                <label class="studio-field">
+                  <span>Frame Count (0=all)</span>
+                  <input id="studio-frame-count" class="ed-input" type="number" min="0" max="128" value="0" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="studio-group">
+            <span class="studio-label" id="studio-config-heading">Type Configuration</span>
+            <div class="studio-type-config" id="studio-type-config"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="studio-footer">
+        <button id="studio-delete" class="ed-btn ed-btn-danger hidden" type="button">&#128465; Delete Object Type</button>
+        <div class="studio-footer-right">
+          <button id="studio-cancel" class="secondary-btn" type="button">Cancel</button>
+          <button id="studio-save" class="primary-btn" type="button">&#10004; Save &amp; Use Object</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script src="./game.js"></script>

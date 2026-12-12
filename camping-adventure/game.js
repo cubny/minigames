@@ -186,6 +186,227 @@
   THROW_SPRITE.img.src = './assets/camper-throw.png';
 
   // =========================================================================
+  // Custom Object Types & Spritesheet Cache / Renderer
+  // =========================================================================
+  const CUSTOM_TYPE_META = {
+    enemy: {
+      label: 'Enemy',
+      icon: '👾',
+      desc: 'Patrols, hops, or hovers. Hurts the camper on touch; can be stomped or hit by carrots.',
+      defaultColor: '#d95d4a',
+      defaultW: 52,
+      defaultH: 52,
+      defaults: {
+        movement: 'patrol', // patrol | hop | hover
+        patrolRange: 140,
+        speed: 78,
+        hopPower: 380,
+        hopInterval: 1.8,
+        hp: 1,
+        stompable: true,
+        carrotDefeatable: true,
+      },
+    },
+    collectible: {
+      label: 'Collectible',
+      icon: '💎',
+      desc: 'Floating pickup that awards carrots, golden stars, or restores a heart.',
+      defaultColor: '#f2b84b',
+      defaultW: 40,
+      defaultH: 40,
+      defaults: {
+        effect: 'carrot', // carrot | star | heart
+        amount: 3,
+        bobAmp: 6,
+        bobSpeed: 3.4,
+        glow: true,
+        glowColor: '#ffe270',
+      },
+    },
+    bouncer: {
+      label: 'Bouncer',
+      icon: '🍄',
+      desc: 'Launches the camper sky-high when jumped on from above.',
+      defaultColor: '#e05a47',
+      defaultW: 56,
+      defaultH: 44,
+      defaults: {
+        power: 720,
+      },
+    },
+    hazard: {
+      label: 'Hazard',
+      icon: '🔥',
+      desc: 'Damages the camper on contact. Can stay fixed or move along a path.',
+      defaultColor: '#c9413b',
+      defaultW: 52,
+      defaultH: 44,
+      defaults: {
+        moving: false,
+        dx: 0,
+        dy: -80,
+        speed: 1.5,
+      },
+    },
+    platform: {
+      label: 'Platform',
+      icon: '🪵',
+      desc: 'Solid or one-way ledge that can optionally glide horizontally or vertically.',
+      defaultColor: '#7c5636',
+      defaultW: 120,
+      defaultH: 32,
+      defaults: {
+        oneWay: true,
+        moving: false,
+        dx: 160,
+        dy: 0,
+        speed: 1.4,
+      },
+    },
+    decoration: {
+      label: 'Decoration',
+      icon: '🌲',
+      desc: 'Non-colliding prop, NPC, or signpost with optional floating text and warm glow.',
+      defaultColor: '#5c9466',
+      defaultW: 64,
+      defaultH: 64,
+      defaults: {
+        layer: 'back', // back | front
+        text: '',
+        glow: false,
+        glowColor: '#ffd873',
+      },
+    },
+  };
+
+  const customImageCache = new Map();
+
+  function getCustomImage(src) {
+    if (!src) return null;
+    let entry = customImageCache.get(src);
+    if (!entry) {
+      const img = new Image();
+      entry = { img, loaded: false, error: false };
+      img.onload = () => {
+        entry.loaded = true;
+      };
+      img.onerror = () => {
+        entry.error = true;
+      };
+      img.src = src;
+      customImageCache.set(src, entry);
+    }
+    return entry;
+  }
+
+  function computeCustomSpriteFrame(sp, timeSec, useAction = false, actionProgress = null) {
+    const cols = Math.max(1, Math.floor(Number(sp.cols) || 1));
+    const rows = Math.max(1, Math.floor(Number(sp.rows) || 1));
+    const fps = Math.max(0.5, Number(sp.fps) || 8);
+    const loopMode = sp.loopMode || 'loop';
+    const frameLimit = Math.max(0, Math.floor(Number(sp.frameCount) || 0));
+
+    if (useAction && rows > 1 && sp.actionRow !== undefined && sp.actionRow !== sp.idleRow) {
+      const row = Math.max(0, Math.min(rows - 1, Math.floor(Number(sp.actionRow) || 0)));
+      const total = frameLimit > 0 ? Math.min(cols, frameLimit) : cols;
+      let col = 0;
+      if (actionProgress !== null && actionProgress !== undefined) {
+        col = Math.min(total - 1, Math.max(0, Math.floor(actionProgress * total)));
+      } else {
+        col = Math.floor(Math.max(0, timeSec) * fps) % total;
+      }
+      return { col, row, cols, rows, total };
+    }
+
+    if (loopMode === 'all_rows') {
+      const maxTotal = cols * rows;
+      const total = frameLimit > 0 ? Math.min(maxTotal, frameLimit) : maxTotal;
+      const idx = Math.floor(Math.max(0, timeSec) * fps) % total;
+      return { col: idx % cols, row: Math.floor(idx / cols), cols, rows, total };
+    }
+
+    const row = Math.max(0, Math.min(rows - 1, Math.floor(Number(sp.idleRow) || 0)));
+    const total = frameLimit > 0 ? Math.min(cols, frameLimit) : cols;
+    let col = 0;
+    if (loopMode === 'pingpong' && total > 1) {
+      const cycle = (total - 1) * 2;
+      const step = Math.floor(Math.max(0, timeSec) * fps) % cycle;
+      col = step < total ? step : cycle - step;
+    } else {
+      col = Math.floor(Math.max(0, timeSec) * fps) % total;
+    }
+    return { col, row, cols, rows, total };
+  }
+
+  function drawCustomSprite(targetCtx, typeDef, opts = {}) {
+    const sp = (typeDef && typeDef.sprite) || {};
+    const drawW = opts.w || sp.drawW || 48;
+    const drawH = opts.h || sp.drawH || 48;
+    const x = opts.x || 0;
+    const y = opts.y || 0;
+    const facing = opts.facing !== undefined ? opts.facing : 1;
+    const defaultFacing = sp.defaultFacing === -1 ? -1 : 1;
+    const flipX = facing * defaultFacing < 0 ? -1 : 1;
+    const squashX = opts.squashX !== undefined ? opts.squashX : 1;
+    const squashY = opts.squashY !== undefined ? opts.squashY : 1;
+    const alpha = opts.alpha !== undefined ? opts.alpha : 1;
+    const timeSec = opts.time !== undefined ? opts.time : state.time;
+    const anchor = opts.anchor || 'bottom'; // 'bottom' | 'center'
+
+    targetCtx.save();
+    targetCtx.globalAlpha *= alpha;
+    if (anchor === 'center') {
+      targetCtx.translate(x + drawW / 2, y + drawH / 2);
+      targetCtx.scale(flipX * squashX, squashY);
+    } else {
+      targetCtx.translate(x + drawW / 2, y + drawH);
+      targetCtx.scale(flipX * squashX, squashY);
+    }
+
+    const imgEntry = sp.src ? getCustomImage(sp.src) : null;
+    const dx = -drawW / 2;
+    const dy = anchor === 'center' ? -drawH / 2 : -drawH;
+
+    if (imgEntry && imgEntry.loaded && imgEntry.img.naturalWidth > 0) {
+      if (sp.mode === 'spritesheet') {
+        const fr = computeCustomSpriteFrame(sp, timeSec, !!opts.useAction, opts.actionProgress);
+        const cellW = imgEntry.img.naturalWidth / fr.cols;
+        const cellH = imgEntry.img.naturalHeight / fr.rows;
+        targetCtx.drawImage(
+          imgEntry.img,
+          fr.col * cellW,
+          fr.row * cellH,
+          cellW,
+          cellH,
+          dx,
+          dy,
+          drawW,
+          drawH
+        );
+      } else {
+        targetCtx.drawImage(imgEntry.img, dx, dy, drawW, drawH);
+      }
+    } else {
+      // Cozy styled fallback shape when no image is set yet
+      const meta = CUSTOM_TYPE_META[(typeDef && typeDef.kind) || 'decoration'] || CUSTOM_TYPE_META.decoration;
+      targetCtx.fillStyle = sp.tint || meta.defaultColor;
+      roundRect(targetCtx, dx + 2, dy + 2, drawW - 4, drawH - 4, Math.min(12, Math.min(drawW, drawH) * 0.28));
+      targetCtx.fill();
+      targetCtx.strokeStyle = 'rgba(20, 28, 22, 0.72)';
+      targetCtx.lineWidth = 2;
+      targetCtx.stroke();
+
+      targetCtx.fillStyle = '#fff8ea';
+      targetCtx.font = `bold ${Math.max(14, Math.round(Math.min(drawW, drawH) * 0.48))}px "Trebuchet MS", sans-serif`;
+      targetCtx.textAlign = 'center';
+      targetCtx.textBaseline = 'middle';
+      targetCtx.fillText(sp.icon || meta.icon, 0, anchor === 'center' ? 1 : -drawH / 2 + 1);
+    }
+
+    targetCtx.restore();
+  }
+
+  // =========================================================================
   // Level Definitions (3 Cozy Camping Trails)
   // =========================================================================
   const LEVELS = [
@@ -639,9 +860,56 @@
     };
   }
 
+  const campaign = {
+    version: 1,
+    builtinOverrides: {},
+    customTypes: [],
+    levels: LEVELS,
+    loaded: false,
+  };
+
+  function applyCampaignData(data) {
+    if (!data || !Array.isArray(data.levels) || !data.levels.length) return false;
+    LEVELS.splice(0, LEVELS.length, ...data.levels.map((l) => JSON.parse(JSON.stringify(l))));
+    campaign.version = data.version || 1;
+    campaign.builtinOverrides = data.builtinOverrides ? JSON.parse(JSON.stringify(data.builtinOverrides)) : {};
+    campaign.customTypes = Array.isArray(data.customTypes) ? JSON.parse(JSON.stringify(data.customTypes)) : [];
+    campaign.levels = LEVELS;
+    campaign.loaded = true;
+    if (state.levelIndex >= LEVELS.length) state.levelIndex = 0;
+    if (state.mode === 'title') {
+      loadLevel(0, false);
+    } else if (state.mode === 'playing' && !state.customDef) {
+      updateHUD();
+    }
+    window.dispatchEvent(new CustomEvent('camping:campaign-loaded', { detail: campaign }));
+    return true;
+  }
+
   function buildRuntimeLevel(def) {
-    return {
+    const mergedBuiltins = {
+      ...(campaign.builtinOverrides || {}),
+      ...(def.builtinOverrides || {}),
+    };
+    const mergedCustomTypes = [];
+    const seenTypeIds = new Set();
+    for (const t of (def.customTypes || [])) {
+      mergedCustomTypes.push(JSON.parse(JSON.stringify(t)));
+      seenTypeIds.add(t.id);
+    }
+    for (const t of (campaign.customTypes || [])) {
+      if (!seenTypeIds.has(t.id)) {
+        mergedCustomTypes.push(JSON.parse(JSON.stringify(t)));
+        seenTypeIds.add(t.id);
+      }
+    }
+    const hydratedDef = {
       ...def,
+      customTypes: mergedCustomTypes,
+      builtinOverrides: mergedBuiltins,
+    };
+    return {
+      ...hydratedDef,
       signs: (def.signs || []).map((s) => ({ ...s })),
       platforms: (def.platforms || []).map((p) => ({ ...p })),
       movingPlatforms: (def.movingPlatforms || []).map((m) => ({
@@ -666,7 +934,62 @@
       carrots: (def.carrots || []).map((c) => ({ ...c, collected: false, bob: Math.random() * Math.PI * 2 })),
       stars: (def.stars || []).map((s) => ({ ...s, collected: false, bob: Math.random() * Math.PI * 2 })),
       hearts: (def.hearts || []).map((h) => ({ ...h, collected: false, bob: Math.random() * Math.PI * 2 })),
+      customTypes: mergedCustomTypes,
+      customObjects: buildRuntimeCustomObjects(hydratedDef),
+      builtinOverrides: JSON.parse(JSON.stringify(mergedBuiltins)),
     };
+  }
+
+  function buildRuntimeCustomObjects(def) {
+    const typeMap = new Map();
+    for (const t of (def.customTypes || [])) {
+      typeMap.set(t.id, t);
+    }
+    const list = [];
+    for (const inst of (def.customObjects || [])) {
+      const typeDef = typeMap.get(inst.typeId);
+      if (!typeDef) continue;
+      const meta = CUSTOM_TYPE_META[typeDef.kind] || CUSTOM_TYPE_META.decoration;
+      const cfg = { ...meta.defaults, ...(typeDef.config || {}), ...(inst.config || {}) };
+      const sp = typeDef.sprite || {};
+      const w = Math.max(16, Number(inst.w || sp.drawW || meta.defaultW));
+      const h = Math.max(16, Number(inst.h || sp.drawH || meta.defaultH));
+      const range = Math.max(20, Number(cfg.patrolRange) || 140);
+      const minX = inst.minX !== undefined ? inst.minX : Math.max(0, inst.x - range * 0.5);
+      const rawMaxX = inst.maxX !== undefined ? inst.maxX : Math.min(def.width || 3200, inst.x + w + range * 0.5);
+      const maxX = Math.max(minX + w, rawMaxX);
+      list.push({
+        id: inst.id,
+        typeId: inst.typeId,
+        typeDef,
+        kind: typeDef.kind,
+        x: inst.x,
+        y: inst.y,
+        baseX: inst.x,
+        baseY: inst.y,
+        prevX: inst.x,
+        prevY: inst.y,
+        w,
+        h,
+        cfg,
+        dir: 1,
+        vy: 0,
+        minX,
+        maxX,
+        phase: (inst.x * 0.017) % (Math.PI * 2),
+        alive: true,
+        collected: false,
+        hp: Math.max(1, Number(cfg.hp) || 1),
+        maxHp: Math.max(1, Number(cfg.hp) || 1),
+        hurtTimer: 0,
+        squishTimer: 0,
+        bounceAnim: 0,
+        actionTimer: 0,
+        hopTimer: Math.max(0.5, Number(cfg.hopInterval) || 1.8) * 0.6,
+        isCustom: true,
+      });
+    }
+    return list;
   }
 
   function loadLevelDef(def, isCustom = false) {
@@ -717,7 +1040,10 @@
     const p = state.player;
     ui.levelText.textContent = state.customDef ? 'Custom' : `${state.levelIndex + 1} / ${LEVELS.length}`;
     ui.carrotsText.textContent = String(state.totalCarrots + state.levelCarrots);
-    ui.starsText.textContent = `${state.levelStars} / ${state.level ? state.level.stars.length : 3}`;
+    const customStarsCount = state.level
+      ? (state.level.customObjects || []).filter((o) => o.kind === 'collectible' && o.cfg.effect === 'star').length
+      : 0;
+    ui.starsText.textContent = `${state.levelStars} / ${state.level ? state.level.stars.length + customStarsCount : 3}`;
 
     if (p) {
       let html = '';
@@ -993,8 +1319,8 @@
           }
         },
         stats: [
-          `&#129365; ${state.levelCarrots} / ${state.level.carrots.length} Carrots`,
-          `&#11088; ${state.levelStars} / ${state.level.stars.length} Marshmallows`,
+          `&#129365; ${state.levelCarrots} Carrots`,
+          `&#11088; ${state.levelStars} / ${state.level.stars.length + (state.level.customObjects || []).filter((o) => o.kind === 'collectible' && o.cfg.effect === 'star').length} Marshmallows`,
         ],
       });
       return;
@@ -1037,8 +1363,8 @@
           hideOverlay();
         },
         stats: [
-          `&#129365; ${state.levelCarrots} / ${state.level.carrots.length} Carrots`,
-          `&#11088; ${state.levelStars} / ${state.level.stars.length} Marshmallows`,
+          `&#129365; ${state.levelCarrots} Carrots`,
+          `&#11088; ${state.levelStars} / ${state.level.stars.length + (state.level.customObjects || []).filter((o) => o.kind === 'collectible' && o.cfg.effect === 'star').length} Marshmallows`,
         ],
       });
     }
@@ -1109,6 +1435,42 @@
       if (p.ridingPlatform === m) {
         p.x += (m.x - m.prevX);
         p.y += (m.y - m.prevY);
+      }
+    }
+
+    // 1b. Update custom moving platforms & moving hazards
+    const customSurfaces = [];
+    for (const co of (lvl.customObjects || [])) {
+      if (co.kind === 'platform') {
+        co.prevX = co.x;
+        co.prevY = co.y;
+        if (co.cfg.moving) {
+          co.phase += dt * (Number(co.cfg.speed) || 1.4);
+          const t = (Math.sin(co.phase) + 1) * 0.5;
+          co.x = co.baseX + (Number(co.cfg.dx) || 0) * t;
+          co.y = co.baseY + (Number(co.cfg.dy) || 0) * t;
+          if (p.ridingPlatform === co) {
+            p.x += (co.x - co.prevX);
+            p.y += (co.y - co.prevY);
+          }
+        }
+        if (co.actionTimer > 0) co.actionTimer = Math.max(0, co.actionTimer - dt);
+        if (p.ridingPlatform === co) co.actionTimer = 0.25;
+        // Mark surface compatibility fields
+        co.oneWay = !!co.cfg.oneWay;
+        if (co.cfg.moving) {
+          co.dx = Number(co.cfg.dx) || 0;
+        } else {
+          delete co.dx;
+        }
+        customSurfaces.push(co);
+      } else if (co.kind === 'hazard' && co.cfg.moving) {
+        co.prevX = co.x;
+        co.prevY = co.y;
+        co.phase += dt * (Number(co.cfg.speed) || 1.5);
+        const t = (Math.sin(co.phase) + 1) * 0.5;
+        co.x = co.baseX + (Number(co.cfg.dx) || 0) * t;
+        co.y = co.baseY + (Number(co.cfg.dy) || 0) * t;
       }
     }
 
@@ -1188,7 +1550,7 @@
     p.vy = Math.min(920, p.vy + GRAVITY * dt);
 
     // Combine all solid/one-way surfaces
-    const allSurfaces = [...lvl.platforms, ...lvl.movingPlatforms];
+    const allSurfaces = [...lvl.platforms, ...lvl.movingPlatforms, ...customSurfaces];
 
     // 4. Horizontal motion + solid collision
     p.x += p.vx * dt;
@@ -1373,7 +1735,7 @@
       // Hit solid ground
       if (!remove) {
         const pBox = { x: pr.x - 10, y: pr.y - 10, w: 20, h: 20 };
-        for (const s of lvl.platforms) {
+        for (const s of allSurfaces) {
           if (s.oneWay) continue;
           if (rectsOverlap(pBox, s)) {
             remove = true;
@@ -1383,7 +1745,7 @@
         }
       }
 
-      // Hit patrolling hedgehogs
+      // Hit patrolling hedgehogs & custom enemies
       if (!remove) {
         const pBox = { x: pr.x - 12, y: pr.y - 12, w: 24, h: 24 };
         for (const e of lvl.enemies) {
@@ -1398,6 +1760,25 @@
             spawnParticles(e.x + e.w / 2, e.y - 14, 14, '#ff9838', 165, 0.48, 220, 4);
             spawnParticles(e.x + e.w / 2, e.y - 14, 8, '#c4a47c', 130, 0.42, 240, 3.5);
             break;
+          }
+        }
+        if (!remove) {
+          for (const co of (lvl.customObjects || [])) {
+            if (co.kind !== 'enemy' || !co.alive || !co.cfg.carrotDefeatable) continue;
+            const eb = { x: co.x, y: co.y, w: co.w, h: co.h };
+            if (rectsOverlap(pBox, eb)) {
+              remove = true;
+              co.hp -= 1;
+              co.hurtTimer = 0.22;
+              sfx.stomp();
+              addShake(4, 0.12);
+              spawnParticles(co.x + co.w / 2, co.y + co.h / 2, 12, '#ff9838', 165, 0.48, 220, 4);
+              if (co.hp <= 0) {
+                co.alive = false;
+                co.squishTimer = 0.5;
+              }
+              break;
+            }
           }
         }
       }
@@ -1445,6 +1826,127 @@
         } else {
           const knockDir = playerCenter.x < e.x + e.w / 2 ? -1 : 1;
           hurtPlayer(knockDir);
+        }
+      }
+    }
+
+    // 10b. Custom Objects Simulation (Bouncers, Collectibles, Hazards, Enemies)
+    for (const co of (lvl.customObjects || [])) {
+      if (co.kind === 'bouncer') {
+        if (co.bounceAnim > 0) co.bounceAnim = Math.max(0, co.bounceAnim - dt * 3.8);
+        if (co.actionTimer > 0) co.actionTimer = Math.max(0, co.actionTimer - dt);
+        const capBox = { x: co.x, y: co.y, w: co.w, h: Math.min(co.h, 30) };
+        if (p.vy >= 0 && rectsOverlap(p, capBox) && prevBottom <= co.y + Math.max(16, co.h * 0.55)) {
+          p.y = co.y - p.h;
+          p.vy = -(Number(co.cfg.power) || 720);
+          p.grounded = false;
+          p.coyoteTimer = 0;
+          p.squashX = 0.78;
+          p.squashY = 1.26;
+          co.bounceAnim = 1;
+          co.actionTimer = 0.45;
+          sfx.bounce();
+          spawnParticles(co.x + co.w / 2, co.y + 6, 12, '#ff9852', 145, 0.45, 220, 4);
+        }
+      } else if (co.kind === 'collectible') {
+        if (co.collected) continue;
+        const cx = co.x + co.w / 2;
+        const cy = co.y + co.h / 2;
+        const pickR = Math.max(28, Math.max(co.w, co.h) * 0.65);
+        if (Math.hypot(playerCenter.x - cx, playerCenter.y - cy) < pickR) {
+          co.collected = true;
+          const eff = co.cfg.effect || 'carrot';
+          if (eff === 'star') {
+            state.levelStars += 1;
+            sfx.star();
+            spawnParticles(cx, cy, 18, co.cfg.glowColor || '#ffe270', 175, 0.65, 110, 4.5);
+          } else if (eff === 'heart') {
+            sfx.heart();
+            if (p.hp < p.maxHp) {
+              p.hp += 1;
+              state.bannerText = 'Heart Restored!';
+              state.bannerTimer = 1.6;
+            } else {
+              state.levelCarrots += 3;
+              state.bannerText = 'Full Health! +3 Bonus Carrots';
+              state.bannerTimer = 1.6;
+            }
+            spawnParticles(cx, cy, 16, '#ff6b7a', 150, 0.55, 90, 4.2);
+          } else {
+            const amt = Math.max(1, Math.floor(Number(co.cfg.amount) || 1));
+            state.levelCarrots += amt;
+            sfx.carrot();
+            spawnParticles(cx, cy, 11, co.cfg.glowColor || '#ff9838', 120, 0.42, 140, 3.8);
+          }
+          updateHUD();
+        }
+      } else if (co.kind === 'hazard') {
+        const padX = Math.min(8, co.w * 0.16);
+        const padY = Math.min(6, co.h * 0.14);
+        const hb = { x: co.x + padX, y: co.y + padY, w: co.w - padX * 2, h: co.h - padY };
+        if (rectsOverlap(p, hb)) {
+          const knockDir = playerCenter.x < co.x + co.w / 2 ? -1 : 1;
+          hurtPlayer(knockDir);
+        }
+      } else if (co.kind === 'enemy') {
+        if (!co.alive) {
+          if (co.squishTimer > 0) co.squishTimer = Math.max(0, co.squishTimer - dt);
+          continue;
+        }
+        if (co.hurtTimer > 0) co.hurtTimer = Math.max(0, co.hurtTimer - dt);
+        const spd = Math.max(0, Number(co.cfg.speed) || 75);
+        const moveStyle = co.cfg.movement || 'patrol';
+
+        // Horizontal patrol
+        co.x += co.dir * spd * dt;
+        if (co.x < co.minX) {
+          co.x = co.minX;
+          co.dir = 1;
+        } else if (co.x + co.w > co.maxX) {
+          co.x = co.maxX - co.w;
+          co.dir = -1;
+        }
+
+        if (moveStyle === 'hover') {
+          co.phase += dt * 3.2;
+          co.y = co.baseY + Math.sin(co.phase) * 18;
+        } else if (moveStyle === 'hop') {
+          if (co.y < co.baseY || co.vy < 0) {
+            co.vy += GRAVITY * 0.85 * dt;
+            co.y += co.vy * dt;
+            if (co.y >= co.baseY) {
+              co.y = co.baseY;
+              co.vy = 0;
+            }
+          } else {
+            co.hopTimer -= dt;
+            if (co.hopTimer <= 0) {
+              co.vy = -(Number(co.cfg.hopPower) || 380);
+              co.hopTimer = Math.max(0.5, Number(co.cfg.hopInterval) || 1.8);
+            }
+          }
+        }
+
+        const pad = Math.min(6, co.w * 0.12);
+        const eb = { x: co.x + pad, y: co.y + 4, w: co.w - pad * 2, h: co.h - 4 };
+        if (rectsOverlap(p, eb)) {
+          const canStomp = co.cfg.stompable !== false;
+          if (canStomp && p.vy > 0 && prevBottom <= co.y + co.h * 0.45) {
+            co.hp -= 1;
+            co.hurtTimer = 0.25;
+            p.vy = -440;
+            p.grounded = false;
+            sfx.stomp();
+            addShake(4, 0.12);
+            spawnParticles(co.x + co.w / 2, co.y + co.h * 0.4, 14, '#ffe099', 150, 0.45, 240, 4);
+            if (co.hp <= 0) {
+              co.alive = false;
+              co.squishTimer = 0.5;
+            }
+          } else {
+            const knockDir = playerCenter.x < co.x + co.w / 2 ? -1 : 1;
+            hurtPlayer(knockDir);
+          }
         }
       }
     }
@@ -1619,7 +2121,28 @@
     ctx.globalAlpha = 1;
   }
 
+  let activeBuiltinOverrides = null;
+
+  function getBuiltinSpriteOverride(key) {
+    const ov = activeBuiltinOverrides && activeBuiltinOverrides[key];
+    return ov && ov.sprite && ov.sprite.src ? ov : null;
+  }
+
   function drawPlatform(p, theme) {
+    if (p.dx !== undefined) {
+      const ov = getBuiltinSpriteOverride('lift');
+      if (ov) {
+        drawCustomSprite(ctx, ov, {
+          x: p.x,
+          y: p.y,
+          w: p.w,
+          h: p.h,
+          anchor: 'center',
+          time: state.time,
+        });
+        return;
+      }
+    }
     if (p.style === 'ground') {
       // Dirt body
       ctx.fillStyle = theme.dirt;
@@ -1686,6 +2209,35 @@
   }
 
   function drawSign(sign) {
+    const ov = getBuiltinSpriteOverride('sign');
+    if (ov) {
+      const dw = ov.sprite.drawW || 64;
+      const dh = ov.sprite.drawH || 64;
+      drawCustomSprite(ctx, ov, {
+        x: sign.x - dw / 2,
+        y: sign.y - dh,
+        w: dw,
+        h: dh,
+        anchor: 'bottom',
+        time: state.time,
+      });
+      if (sign.text) {
+        ctx.save();
+        ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+        const tw = ctx.measureText(sign.text).width + 18;
+        const tx = sign.x - tw / 2;
+        const ty = sign.y - dh - 24;
+        ctx.fillStyle = 'rgba(22, 32, 26, 0.84)';
+        roundRect(ctx, tx, ty, tw, 20, 10);
+        ctx.fill();
+        ctx.fillStyle = '#fdf3dc';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sign.text, sign.x, ty + 10);
+        ctx.restore();
+      }
+      return;
+    }
     const x = sign.x;
     const y = sign.y;
     // Wooden post
@@ -1709,6 +2261,24 @@
     const bounce = Math.sin(m.bounceAnim * Math.PI);
     const scaleX = 1 + bounce * 0.25;
     const scaleY = 1 - bounce * 0.22;
+    const ov = getBuiltinSpriteOverride('mushroom');
+    if (ov) {
+      const dw = ov.sprite.drawW || 56;
+      const dh = ov.sprite.drawH || 44;
+      drawCustomSprite(ctx, ov, {
+        x: m.x - dw / 2,
+        y: m.y - dh,
+        w: dw,
+        h: dh,
+        squashX: scaleX,
+        squashY: scaleY,
+        anchor: 'bottom',
+        useAction: m.bounceAnim > 0,
+        actionProgress: m.bounceAnim > 0 ? 1 - m.bounceAnim : null,
+        time: state.time,
+      });
+      return;
+    }
 
     ctx.save();
     ctx.translate(m.x, m.y);
@@ -1744,6 +2314,19 @@
   }
 
   function drawHazard(h) {
+    const ov = getBuiltinSpriteOverride('hazard');
+    if (ov) {
+      const dh = ov.sprite.drawH || 36;
+      drawCustomSprite(ctx, ov, {
+        x: h.x,
+        y: h.y - dh,
+        w: h.w,
+        h: dh,
+        anchor: 'bottom',
+        time: state.time,
+      });
+      return;
+    }
     // Prickly woodland brambles
     const count = Math.max(3, Math.floor(h.w / 16));
     const step = h.w / count;
@@ -1766,6 +2349,30 @@
   }
 
   function drawCheckpoint(cp) {
+    const ov = getBuiltinSpriteOverride('checkpoint');
+    if (ov) {
+      const dw = ov.sprite.drawW || 52;
+      const dh = ov.sprite.drawH || 64;
+      if (cp.active) {
+        const glow = ctx.createRadialGradient(cp.x, cp.y - dh * 0.65, 4, cp.x, cp.y - dh * 0.65, 48);
+        glow.addColorStop(0, 'rgba(255, 220, 110, 0.72)');
+        glow.addColorStop(1, 'rgba(255, 190, 80, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(cp.x, cp.y - dh * 0.65, 48, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawCustomSprite(ctx, ov, {
+        x: cp.x - dw / 2,
+        y: cp.y - dh,
+        w: dw,
+        h: dh,
+        anchor: 'bottom',
+        useAction: !!cp.active,
+        time: state.time,
+      });
+      return;
+    }
     const x = cp.x;
     const y = cp.y;
     // Wooden lantern post
@@ -1807,6 +2414,20 @@
   function drawCarrot(c) {
     if (c.collected) return;
     const y = c.y + Math.sin(state.time * 3.8 + c.bob) * 5;
+    const ov = getBuiltinSpriteOverride('carrot');
+    if (ov) {
+      const dw = ov.sprite.drawW || 34;
+      const dh = ov.sprite.drawH || 34;
+      drawCustomSprite(ctx, ov, {
+        x: c.x - dw / 2,
+        y: y - dh / 2,
+        w: dw,
+        h: dh,
+        anchor: 'center',
+        time: state.time + c.bob * 0.25,
+      });
+      return;
+    }
     ctx.save();
     ctx.translate(c.x, y);
     ctx.rotate(0.28);
@@ -1837,6 +2458,20 @@
   function drawStarMarshmallow(st) {
     if (st.collected) return;
     const y = st.y + Math.sin(state.time * 3.1 + st.bob) * 6;
+    const ov = getBuiltinSpriteOverride('star');
+    if (ov) {
+      const dw = ov.sprite.drawW || 38;
+      const dh = ov.sprite.drawH || 38;
+      drawCustomSprite(ctx, ov, {
+        x: st.x - dw / 2,
+        y: y - dh / 2,
+        w: dw,
+        h: dh,
+        anchor: 'center',
+        time: state.time + st.bob * 0.25,
+      });
+      return;
+    }
     ctx.save();
     ctx.translate(st.x, y);
 
@@ -1871,6 +2506,25 @@
 
   function drawEnemy(e) {
     if (!e.alive && e.squishTimer <= 0) return;
+    const ov = getBuiltinSpriteOverride('enemy');
+    if (ov) {
+      const dw = ov.sprite.drawW || 52;
+      const dh = ov.sprite.drawH || 40;
+      const cx = e.x + e.w / 2;
+      drawCustomSprite(ctx, ov, {
+        x: cx - dw / 2,
+        y: e.y - dh,
+        w: dw,
+        h: dh,
+        facing: e.dir || 1,
+        squashX: !e.alive ? 1.3 : 1,
+        squashY: !e.alive ? 0.35 : 1,
+        alpha: !e.alive ? Math.min(1, e.squishTimer * 2) : 1,
+        anchor: 'bottom',
+        time: state.time + (e.minX || 0) * 0.01,
+      });
+      return;
+    }
     ctx.save();
     const cx = e.x + e.w / 2;
     const cy = e.y;
@@ -2122,6 +2776,20 @@
   function drawHeartPickup(ht) {
     if (ht.collected) return;
     const y = ht.y + Math.sin(state.time * 3.5 + ht.bob) * 5;
+    const ov = getBuiltinSpriteOverride('heart');
+    if (ov) {
+      const dw = ov.sprite.drawW || 36;
+      const dh = ov.sprite.drawH || 36;
+      drawCustomSprite(ctx, ov, {
+        x: ht.x - dw / 2,
+        y: y - dh / 2,
+        w: dw,
+        h: dh,
+        anchor: 'center',
+        time: state.time + ht.bob * 0.25,
+      });
+      return;
+    }
     const pulse = 1 + Math.sin(state.time * 6 + ht.bob) * 0.08;
     ctx.save();
     ctx.translate(ht.x, y);
@@ -2261,25 +2929,165 @@
     c.closePath();
   }
 
+  function drawCustomObject(co) {
+    if (co.kind === 'collectible' && co.collected) return;
+    if (co.kind === 'enemy' && !co.alive && co.squishTimer <= 0) return;
+
+    let drawX = co.x;
+    let drawY = co.y;
+    let squashX = 1;
+    let squashY = 1;
+    let alpha = 1;
+    let facing = co.dir || 1;
+    let useAction = false;
+    let actionProgress = null;
+    let anchor = 'bottom';
+
+    if (co.kind === 'collectible') {
+      anchor = 'center';
+      const bobAmp = Number(co.cfg.bobAmp) || 0;
+      const bobSpeed = Number(co.cfg.bobSpeed) || 3.4;
+      drawY += Math.sin(state.time * bobSpeed + co.phase) * bobAmp;
+      if (co.cfg.glow) {
+        const cx = drawX + co.w / 2;
+        const cy = drawY + co.h / 2;
+        const r = Math.max(co.w, co.h) * 0.78;
+        ctx.save();
+        ctx.globalAlpha = 0.52;
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+        g.addColorStop(0, co.cfg.glowColor || '#ffe270');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    } else if (co.kind === 'bouncer') {
+      if (co.bounceAnim > 0) {
+        const b = Math.sin(co.bounceAnim * Math.PI);
+        squashX = 1 + b * 0.25;
+        squashY = 1 - b * 0.22;
+      }
+      if (co.actionTimer > 0) {
+        useAction = true;
+        actionProgress = 1 - co.actionTimer / 0.45;
+      }
+    } else if (co.kind === 'platform') {
+      anchor = 'center';
+      if (co.actionTimer > 0) useAction = true;
+    } else if (co.kind === 'enemy') {
+      if (!co.alive) {
+        squashX = 1.3;
+        squashY = 0.35;
+        alpha = Math.min(1, co.squishTimer * 2);
+      } else {
+        if (co.hurtTimer > 0 && Math.floor(co.hurtTimer * 20) % 2 === 0) {
+          alpha = 0.45;
+        }
+        if (co.cfg.movement === 'hop' && co.y < co.baseY - 2) {
+          useAction = true;
+        }
+      }
+    } else if (co.kind === 'decoration') {
+      if (co.cfg.glow) {
+        const cx = drawX + co.w / 2;
+        const cy = drawY + co.h * 0.45;
+        const r = Math.max(co.w, co.h) * 0.95;
+        ctx.save();
+        ctx.globalAlpha = 0.48;
+        const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
+        g.addColorStop(0, co.cfg.glowColor || '#ffd873');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    drawCustomSprite(ctx, co.typeDef, {
+      x: drawX,
+      y: drawY,
+      w: co.w,
+      h: co.h,
+      facing,
+      squashX,
+      squashY,
+      alpha,
+      anchor,
+      useAction,
+      actionProgress,
+      time: state.time + co.phase * 0.25,
+    });
+
+    // Optional multi-HP indicator bar above damaged custom enemies
+    if (co.kind === 'enemy' && co.alive && co.maxHp > 1 && co.hp < co.maxHp) {
+      const bw = Math.max(28, co.w * 0.75);
+      const bx = drawX + (co.w - bw) / 2;
+      const by = drawY - 10;
+      ctx.fillStyle = 'rgba(15, 22, 18, 0.75)';
+      ctx.fillRect(bx, by, bw, 5);
+      ctx.fillStyle = '#ef5a4f';
+      ctx.fillRect(bx + 1, by + 1, (bw - 2) * (co.hp / co.maxHp), 3);
+    }
+
+    // Optional floating caption / speech bubble on decoration objects
+    if (co.kind === 'decoration' && co.cfg.text && String(co.cfg.text).trim()) {
+      const txt = String(co.cfg.text).trim();
+      ctx.save();
+      ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+      const tw = ctx.measureText(txt).width + 18;
+      const tx = drawX + co.w / 2 - tw / 2;
+      const ty = drawY - 26;
+      ctx.fillStyle = 'rgba(22, 32, 26, 0.84)';
+      roundRect(ctx, tx, ty, tw, 20, 10);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(247, 239, 224, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = '#fdf3dc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, drawX + co.w / 2, ty + 10);
+      ctx.restore();
+    }
+  }
+
+  function renderCustomLayer(lvl, filterFn) {
+    for (const co of (lvl.customObjects || [])) {
+      if (filterFn(co)) drawCustomObject(co);
+    }
+  }
+
   function renderLevelObjects(lvl, theme, camX) {
+    activeBuiltinOverrides = lvl.builtinOverrides || null;
     drawSkyAndBackdrop(theme, camX);
     drawStreamWater(theme, camX);
 
     ctx.save();
     ctx.translate(Math.round(-camX), 0);
 
+    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer !== 'front');
     for (const s of (lvl.signs || [])) drawSign(s);
     for (const p of (lvl.platforms || [])) drawPlatform(p, theme);
     for (const m of (lvl.movingPlatforms || [])) drawPlatform(m, theme);
+    renderCustomLayer(lvl, (co) => co.kind === 'platform');
     for (const h of (lvl.hazards || [])) drawHazard(h);
+    renderCustomLayer(lvl, (co) => co.kind === 'hazard');
     for (const m of (lvl.mushrooms || [])) drawMushroom(m);
+    renderCustomLayer(lvl, (co) => co.kind === 'bouncer');
     for (const cp of (lvl.checkpoints || [])) drawCheckpoint(cp);
     if (lvl.goal) drawCampsiteGoal(lvl.goal);
 
     for (const c of (lvl.carrots || [])) drawCarrot(c);
     for (const st of (lvl.stars || [])) drawStarMarshmallow(st);
     for (const ht of (lvl.hearts || [])) drawHeartPickup(ht);
+    renderCustomLayer(lvl, (co) => co.kind === 'collectible');
     for (const e of (lvl.enemies || [])) drawEnemy(e);
+    renderCustomLayer(lvl, (co) => co.kind === 'enemy');
+    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer === 'front');
 
     ctx.restore();
   }
@@ -2292,6 +3100,7 @@
 
     const lvl = state.level;
     if (!lvl) return;
+    activeBuiltinOverrides = lvl.builtinOverrides || null;
     const theme = THEMES[lvl.theme] || THEMES.morning;
 
     let shakeX = 0;
@@ -2308,21 +3117,28 @@
     ctx.translate(Math.round(-state.cameraX + shakeX), Math.round(shakeY));
 
     // World objects
+    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer !== 'front');
     for (const s of lvl.signs) drawSign(s);
     for (const p of lvl.platforms) drawPlatform(p, theme);
     for (const m of lvl.movingPlatforms) drawPlatform(m, theme);
+    renderCustomLayer(lvl, (co) => co.kind === 'platform');
     for (const h of lvl.hazards) drawHazard(h);
+    renderCustomLayer(lvl, (co) => co.kind === 'hazard');
     for (const m of lvl.mushrooms) drawMushroom(m);
+    renderCustomLayer(lvl, (co) => co.kind === 'bouncer');
     for (const cp of lvl.checkpoints) drawCheckpoint(cp);
     drawCampsiteGoal(lvl.goal);
 
     for (const c of lvl.carrots) drawCarrot(c);
     for (const st of lvl.stars) drawStarMarshmallow(st);
     for (const ht of lvl.hearts) drawHeartPickup(ht);
+    renderCustomLayer(lvl, (co) => co.kind === 'collectible');
     for (const e of lvl.enemies) drawEnemy(e);
+    renderCustomLayer(lvl, (co) => co.kind === 'enemy');
 
     drawPlayer();
     drawProjectiles();
+    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer === 'front');
     drawAmbientAndParticles(theme);
 
     ctx.restore();
@@ -2337,8 +3153,14 @@
     VIEW_W,
     VIEW_H,
     LEVELS,
+    campaign,
+    applyCampaignData,
     THEMES,
     SPRITE,
+    CUSTOM_TYPE_META,
+    getCustomImage,
+    computeCustomSpriteFrame,
+    drawCustomSprite,
     state,
     sfx,
     buildRuntimeLevel,
@@ -2394,6 +3216,18 @@
 
     render();
     requestAnimationFrame(frame);
+  }
+
+  // Load external campaign.json (author-editable game defaults)
+  if (typeof fetch === 'function') {
+    fetch('./data/campaign.json', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) applyCampaignData(data);
+      })
+      .catch(() => {
+        // Fallback to inline LEVELS when opened directly via file://
+      });
   }
 
   requestAnimationFrame(frame);
