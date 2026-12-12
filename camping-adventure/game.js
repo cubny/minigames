@@ -137,6 +137,18 @@
       const delays = [0, 0.1, 0.2, 0.31, 0.42];
       melody.forEach((f, i) => this.tone(f, i === 4 ? 0.45 : 0.14, 'triangle', 0.16, null, delays[i]));
     }
+
+    place() {
+      this.tone(420, 0.06, 'triangle', 0.1, 560);
+    }
+
+    erase() {
+      this.tone(260, 0.07, 'sine', 0.09, 140);
+    }
+
+    uiClick() {
+      this.tone(520, 0.045, 'triangle', 0.08, 620);
+    }
   }
 
   const sfx = new SoundFX();
@@ -468,6 +480,11 @@
   };
 
   function onKeyDown(e) {
+    // Ignore game hotkeys when typing in an input/textarea or in editor mode
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (state.mode === 'editor') return;
+
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', ' '].includes(e.key)) {
       e.preventDefault();
     }
@@ -482,10 +499,16 @@
       keys.throwPressed = true;
     }
     if (k === 'r' && state.mode === 'playing') {
-      loadLevel(state.levelIndex, false);
+      if (state.customDef) loadLevelDef(state.customDef, true);
+      else loadLevel(state.levelIndex, false);
     }
     if (k === 'm') {
       toggleMute();
+    }
+    if ((k === 'escape' || k === 'tab') && state.isPlaytesting && state.onExitPlaytest) {
+      e.preventDefault();
+      state.onExitPlaytest();
+      return;
     }
     if ((k === 'enter' || k === ' ') && state.mode !== 'playing') {
       if (!ui.overlay.classList.contains('hidden')) {
@@ -543,8 +566,14 @@
   // Game State
   // =========================================================================
   const state = {
-    mode: 'title', // title | playing | level_clear | game_over | victory
+    mode: 'title', // title | playing | level_clear | game_over | victory | editor
     levelIndex: 0,
+    customDef: null,
+    isPlaytesting: false,
+    onExitPlaytest: null,
+    playtestTrail: [],
+    trailTimer: 0,
+    editorRenderHook: null,
     time: 0,
     totalCarrots: 0,
     totalStars: 0,
@@ -610,20 +639,12 @@
     };
   }
 
-  function loadLevel(index, keepTotals = true) {
-    const def = LEVELS[index];
-    state.levelIndex = index;
-    state.levelCarrots = 0;
-    state.levelStars = 0;
-    if (!keepTotals && index === 0) {
-      state.totalCarrots = 0;
-      state.totalStars = 0;
-    }
-
-    state.level = {
+  function buildRuntimeLevel(def) {
+    return {
       ...def,
-      platforms: def.platforms.map((p) => ({ ...p })),
-      movingPlatforms: def.movingPlatforms.map((m) => ({
+      signs: (def.signs || []).map((s) => ({ ...s })),
+      platforms: (def.platforms || []).map((p) => ({ ...p })),
+      movingPlatforms: (def.movingPlatforms || []).map((m) => ({
         ...m,
         baseX: m.x,
         baseY: m.y,
@@ -631,10 +652,10 @@
         prevY: m.y,
         phase: 0,
       })),
-      mushrooms: def.mushrooms.map((m) => ({ ...m, bounceAnim: 0 })),
-      hazards: def.hazards.map((h) => ({ ...h })),
-      checkpoints: def.checkpoints.map((c) => ({ ...c, active: false })),
-      enemies: def.enemies.map((e) => ({
+      mushrooms: (def.mushrooms || []).map((m) => ({ ...m, bounceAnim: 0 })),
+      hazards: (def.hazards || []).map((h) => ({ ...h })),
+      checkpoints: (def.checkpoints || []).map((c) => ({ ...c, active: false })),
+      enemies: (def.enemies || []).map((e) => ({
         ...e,
         w: 38,
         h: 28,
@@ -642,18 +663,28 @@
         alive: true,
         squishTimer: 0,
       })),
-      carrots: def.carrots.map((c) => ({ ...c, collected: false, bob: Math.random() * Math.PI * 2 })),
-      stars: def.stars.map((s) => ({ ...s, collected: false, bob: Math.random() * Math.PI * 2 })),
+      carrots: (def.carrots || []).map((c) => ({ ...c, collected: false, bob: Math.random() * Math.PI * 2 })),
+      stars: (def.stars || []).map((s) => ({ ...s, collected: false, bob: Math.random() * Math.PI * 2 })),
       hearts: (def.hearts || []).map((h) => ({ ...h, collected: false, bob: Math.random() * Math.PI * 2 })),
     };
+  }
 
+  function loadLevelDef(def, isCustom = false) {
+    state.customDef = isCustom ? def : null;
+    state.levelCarrots = 0;
+    state.levelStars = 0;
+    state.level = buildRuntimeLevel(def);
     state.player = createPlayer(def.spawn);
-    state.cameraX = 0;
+    state.cameraX = Math.max(0, Math.min((def.width || VIEW_W) - VIEW_W, def.spawn.x - VIEW_W * 0.35));
     state.projectiles = [];
     state.particles = [];
     state.ambient = [];
+    if (state.isPlaytesting) {
+      state.playtestTrail = [];
+      state.trailTimer = 0;
+    }
 
-    const theme = THEMES[def.theme];
+    const theme = THEMES[def.theme] || THEMES.morning;
     const count = theme.ambientType === 'firefly' ? 32 : 18;
     for (let i = 0; i < count; i++) {
       state.ambient.push({
@@ -666,14 +697,25 @@
       });
     }
 
-    state.bannerText = `Trail ${index + 1}: ${def.name}`;
-    state.bannerTimer = 2.6;
+    state.bannerText = isCustom ? (def.name || 'Custom Trail') : `Trail ${state.levelIndex + 1}: ${def.name}`;
+    state.bannerTimer = 2.4;
     updateHUD();
+  }
+
+  function loadLevel(index, keepTotals = true) {
+    const def = LEVELS[index];
+    state.levelIndex = index;
+    state.isPlaytesting = false;
+    if (!keepTotals && index === 0) {
+      state.totalCarrots = 0;
+      state.totalStars = 0;
+    }
+    loadLevelDef(def, false);
   }
 
   function updateHUD() {
     const p = state.player;
-    ui.levelText.textContent = `${state.levelIndex + 1} / ${LEVELS.length}`;
+    ui.levelText.textContent = state.customDef ? 'Custom' : `${state.levelIndex + 1} / ${LEVELS.length}`;
     ui.carrotsText.textContent = String(state.totalCarrots + state.levelCarrots);
     ui.starsText.textContent = `${state.levelStars} / ${state.level ? state.level.stars.length : 3}`;
 
@@ -768,8 +810,9 @@
   ui.btnMute.addEventListener('click', toggleMute);
   ui.btnRestart.addEventListener('click', () => {
     if (state.mode === 'playing') {
-      loadLevel(state.levelIndex, true);
-    } else {
+      if (state.customDef) loadLevelDef(state.customDef, true);
+      else loadLevel(state.levelIndex, true);
+    } else if (state.mode !== 'editor') {
       startNewGame();
     }
   });
@@ -810,18 +853,45 @@
 
     if (p.hp <= 0) {
       state.mode = 'game_over';
+      if (state.isPlaytesting && state.onExitPlaytest) {
+        showOverlay({
+          badge: 'PLAYTEST ENDED',
+          title: 'Out of Energy!',
+          desc: 'Jump back into the editor to tweak your trail, or try the run again.',
+          primaryLabel: 'Back to Editor',
+          onPrimary: () => {
+            hideOverlay();
+            state.onExitPlaytest();
+          },
+          secondaryLabel: 'Retry Playtest',
+          onSecondary: () => {
+            loadLevelDef(state.customDef, true);
+            state.mode = 'playing';
+            hideOverlay();
+          },
+        });
+        return;
+      }
       showOverlay({
         badge: 'OUT OF ENERGY',
         title: 'Time for a Trail Nap!',
         desc: 'Those forest hazards packed a punch. Dust off your backpack and give the trail another go!',
         primaryLabel: 'Retry Trail',
         onPrimary: () => {
-          loadLevel(state.levelIndex, true);
+          if (state.customDef) loadLevelDef(state.customDef, true);
+          else loadLevel(state.levelIndex, true);
           state.mode = 'playing';
           hideOverlay();
         },
-        secondaryLabel: 'Restart From Trail 1',
-        onSecondary: startNewGame,
+        secondaryLabel: state.customDef ? 'Open in Editor' : 'Restart From Trail 1',
+        onSecondary: () => {
+          if (state.customDef && window.CampingEditor) {
+            hideOverlay();
+            window.CampingEditor.openWithDef(state.customDef);
+          } else {
+            startNewGame();
+          }
+        },
       });
     }
   }
@@ -835,18 +905,45 @@
 
     if (p.hp <= 0) {
       state.mode = 'game_over';
+      if (state.isPlaytesting && state.onExitPlaytest) {
+        showOverlay({
+          badge: 'PLAYTEST ENDED',
+          title: 'Splash! Backpack Soaked!',
+          desc: 'Want to adjust that jump in the editor or retry the playtest?',
+          primaryLabel: 'Back to Editor',
+          onPrimary: () => {
+            hideOverlay();
+            state.onExitPlaytest();
+          },
+          secondaryLabel: 'Retry Playtest',
+          onSecondary: () => {
+            loadLevelDef(state.customDef, true);
+            state.mode = 'playing';
+            hideOverlay();
+          },
+        });
+        return;
+      }
       showOverlay({
         badge: 'TUMBLED IN THE STREAM',
         title: 'Splash! Backpack Soaked!',
         desc: 'You slipped off the woodland trail. Dry off by the fire and try this trail again!',
         primaryLabel: 'Retry Trail',
         onPrimary: () => {
-          loadLevel(state.levelIndex, true);
+          if (state.customDef) loadLevelDef(state.customDef, true);
+          else loadLevel(state.levelIndex, true);
           state.mode = 'playing';
           hideOverlay();
         },
-        secondaryLabel: 'Restart From Trail 1',
-        onSecondary: startNewGame,
+        secondaryLabel: state.customDef ? 'Open in Editor' : 'Restart From Trail 1',
+        onSecondary: () => {
+          if (state.customDef && window.CampingEditor) {
+            hideOverlay();
+            window.CampingEditor.openWithDef(state.customDef);
+          } else {
+            startNewGame();
+          }
+        },
       });
       return;
     }
@@ -865,6 +962,43 @@
     sfx.victory();
     spawnParticles(state.level.goal.x, state.level.goal.y - 45, 28, '#ffcf66', 210, 0.85, 220, 5);
     updateHUD();
+
+    if (state.customDef) {
+      state.mode = 'victory';
+      const fromEd = state.isPlaytesting && state.onExitPlaytest;
+      showOverlay({
+        badge: fromEd ? 'PLAYTEST CLEARED!' : 'CUSTOM TRAIL CLEARED!',
+        title: `${state.level.name || 'Custom Trail'} Complete!`,
+        desc: fromEd
+          ? 'Your custom trail is beatable! Head back to the editor to keep building or share it with friends.'
+          : 'You made it to camp on this custom trail! Want to replay it or remix it in the Level Editor?',
+        primaryLabel: fromEd ? 'Back to Editor' : 'Play Again',
+        onPrimary: () => {
+          hideOverlay();
+          if (fromEd) {
+            state.onExitPlaytest();
+          } else {
+            loadLevelDef(state.customDef, true);
+            state.mode = 'playing';
+          }
+        },
+        secondaryLabel: fromEd ? 'Replay Playtest' : 'Remix in Editor',
+        onSecondary: () => {
+          hideOverlay();
+          if (fromEd) {
+            loadLevelDef(state.customDef, true);
+            state.mode = 'playing';
+          } else if (window.CampingEditor) {
+            window.CampingEditor.openWithDef(state.customDef);
+          }
+        },
+        stats: [
+          `&#129365; ${state.levelCarrots} / ${state.level.carrots.length} Carrots`,
+          `&#11088; ${state.levelStars} / ${state.level.stars.length} Marshmallows`,
+        ],
+      });
+      return;
+    }
 
     const isLast = state.levelIndex >= LEVELS.length - 1;
     if (isLast) {
@@ -1332,6 +1466,22 @@
       Math.min(lvl.width - VIEW_W, p.x + p.w / 2 - VIEW_W * 0.38 + p.facing * 45)
     );
     state.cameraX += (targetCamX - state.cameraX) * Math.min(1, dt * 6.5);
+
+    // 14. Record Mario Maker–style playtest breadcrumb trail
+    if (state.isPlaytesting) {
+      state.trailTimer += dt;
+      if (state.trailTimer >= 0.085) {
+        state.trailTimer = 0;
+        state.playtestTrail.push({
+          x: p.x + p.w / 2,
+          y: p.y + p.h - 14,
+          air: !p.grounded,
+        });
+        if (state.playtestTrail.length > 260) {
+          state.playtestTrail.shift();
+        }
+      }
+    }
   }
 
   // =========================================================================
@@ -2111,10 +2261,38 @@
     c.closePath();
   }
 
+  function renderLevelObjects(lvl, theme, camX) {
+    drawSkyAndBackdrop(theme, camX);
+    drawStreamWater(theme, camX);
+
+    ctx.save();
+    ctx.translate(Math.round(-camX), 0);
+
+    for (const s of (lvl.signs || [])) drawSign(s);
+    for (const p of (lvl.platforms || [])) drawPlatform(p, theme);
+    for (const m of (lvl.movingPlatforms || [])) drawPlatform(m, theme);
+    for (const h of (lvl.hazards || [])) drawHazard(h);
+    for (const m of (lvl.mushrooms || [])) drawMushroom(m);
+    for (const cp of (lvl.checkpoints || [])) drawCheckpoint(cp);
+    if (lvl.goal) drawCampsiteGoal(lvl.goal);
+
+    for (const c of (lvl.carrots || [])) drawCarrot(c);
+    for (const st of (lvl.stars || [])) drawStarMarshmallow(st);
+    for (const ht of (lvl.hearts || [])) drawHeartPickup(ht);
+    for (const e of (lvl.enemies || [])) drawEnemy(e);
+
+    ctx.restore();
+  }
+
   function render() {
+    if (state.mode === 'editor' && state.editorRenderHook) {
+      state.editorRenderHook(ctx);
+      return;
+    }
+
     const lvl = state.level;
     if (!lvl) return;
-    const theme = THEMES[lvl.theme];
+    const theme = THEMES[lvl.theme] || THEMES.morning;
 
     let shakeX = 0;
     let shakeY = 0;
@@ -2151,6 +2329,51 @@
 
     drawBanner();
   }
+
+  // Expose engine hooks for the Mario Maker–style Level Editor
+  window.CampingEngine = {
+    canvas,
+    ctx,
+    VIEW_W,
+    VIEW_H,
+    LEVELS,
+    THEMES,
+    SPRITE,
+    state,
+    sfx,
+    buildRuntimeLevel,
+    renderLevelObjects,
+    hideOverlay,
+    showOverlay,
+    startNewGame,
+    loadLevel,
+    playCustomLevel(def, opts = {}) {
+      state.isPlaytesting = !!opts.isPlaytesting;
+      state.onExitPlaytest = opts.onExitPlaytest || null;
+      loadLevelDef(def, true);
+      state.mode = 'playing';
+      hideOverlay();
+    },
+    enterEditor(renderHook) {
+      state.mode = 'editor';
+      state.isPlaytesting = false;
+      state.editorRenderHook = renderHook;
+      keys.left = false;
+      keys.right = false;
+      keys.jumpHeld = false;
+      keys.jumpPressed = false;
+      keys.throwPressed = false;
+      hideOverlay();
+    },
+    exitEditor() {
+      state.editorRenderHook = null;
+      state.isPlaytesting = false;
+      state.onExitPlaytest = null;
+      loadLevel(0, false);
+      state.mode = 'playing';
+      hideOverlay();
+    },
+  };
 
   // =========================================================================
   // Main Loop

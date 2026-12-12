@@ -33,6 +33,9 @@
       </div>
 
       <div class="top-actions">
+        <button id="btn-editor-toggle" class="maker-toggle-btn" type="button" title="Open Mario Maker–style Level Editor">
+          &#9998; Level Maker
+        </button>
         <button id="btn-mute" class="icon-btn" type="button" title="Toggle sound (M)" aria-label="Toggle sound">
           &#128266;
         </button>
@@ -42,8 +45,43 @@
       </div>
     </header>
 
+    <!-- Mario Maker–Style Editor Chrome (hidden during normal play) -->
+    <section class="editor-chrome hidden" id="editor-chrome" aria-label="Level Editor Toolbar">
+      <div class="editor-top-row">
+        <div class="editor-meta">
+          <input id="ed-name" class="ed-input" type="text" maxlength="32" value="My Woodland Trail" aria-label="Course name" />
+          <select id="ed-theme" class="ed-select" aria-label="Course theme">
+            <option value="morning">&#9728; Golden Morning</option>
+            <option value="sunset">&#127749; Sunset Ridge</option>
+            <option value="night">&#127769; Starlight Night</option>
+          </select>
+          <select id="ed-width" class="ed-select" aria-label="Course length">
+            <option value="2400">Short Trail</option>
+            <option value="3200" selected>Medium Trail</option>
+            <option value="4400">Long Trail</option>
+          </select>
+        </div>
+        <div class="editor-actions">
+          <button id="ed-undo" class="ed-btn" type="button" title="Undo (Ctrl/Cmd+Z)">&#8630;</button>
+          <button id="ed-redo" class="ed-btn" type="button" title="Redo (Ctrl/Cmd+Y)">&#8631;</button>
+          <button id="ed-courses" class="ed-btn" type="button" title="Save, load, or remix courses">&#128193; Courses</button>
+          <button id="ed-share" class="ed-btn" type="button" title="Copy shareable level link">&#128279; Share</button>
+          <button id="ed-clear" class="ed-btn ed-btn-danger" type="button" title="Reset to blank meadow">Clear</button>
+          <button id="ed-playtest" class="ed-play-btn" type="button" title="Playtest your trail (Tab)">&#9654; Playtest</button>
+        </div>
+      </div>
+
+      <div class="editor-palette" id="editor-palette" role="toolbar" aria-label="Level elements"></div>
+    </section>
+
     <main class="stage-wrap">
       <canvas id="game-canvas" width="960" height="540" aria-label="Camping Adventure game canvas"></canvas>
+
+      <button id="btn-back-to-editor" class="playtest-back-btn hidden" type="button" title="Return to Level Editor (Tab / Esc)">
+        &#9998; Back to Editor
+      </button>
+
+      <div class="toast hidden" id="editor-toast" role="status" aria-live="polite"></div>
 
       <div class="overlay" id="overlay">
         <div class="overlay-card" id="overlay-card">
@@ -77,13 +115,39 @@
           <button class="touch-btn touch-jump" id="touch-jump" type="button" aria-label="Jump">JUMP</button>
         </div>
       </div>
+      <div class="overlay hidden" id="courses-modal">
+        <div class="overlay-card courses-card">
+          <div class="overlay-badge">COURSEBOT</div>
+          <h2>My Trails &amp; Templates</h2>
+          <div class="courses-save-row">
+            <button id="cb-save-current" class="primary-btn" type="button">&#128190; Save Current Trail</button>
+            <button id="cb-close" class="secondary-btn" type="button">Close</button>
+          </div>
+          <div class="courses-section">
+            <h3>Saved Custom Trails</h3>
+            <div id="cb-saved-list" class="courses-list"></div>
+          </div>
+          <div class="courses-section">
+            <h3>Remix Built-in Trails</h3>
+            <div id="cb-templates-list" class="courses-list"></div>
+          </div>
+        </div>
+      </div>
     </main>
 
-    <footer class="bottom-hint">
+    <div class="editor-scrubber hidden" id="editor-scrubber">
+      <button id="ed-pan-left" class="ed-btn" type="button" aria-label="Scroll left">&larr;</button>
+      <input id="ed-scroll" type="range" min="0" max="2240" value="0" aria-label="Scroll trail camera" />
+      <button id="ed-pan-right" class="ed-btn" type="button" aria-label="Scroll right">&rarr;</button>
+      <span id="ed-coords" class="ed-coords">x: 0</span>
+    </div>
+
+    <footer class="bottom-hint" id="bottom-hint">
       <span>Tip: Press <strong>F</strong> or <strong>Shift</strong> to throw carrots at hedgehogs &bull; Collect woodland hearts &amp; light lanterns to restore health &bull; Bounce on red mushrooms</span>
     </footer>
   </div>
 
   <script src="./game.js"></script>
+  <script src="./editor.js"></script>
 </body>
 </html>

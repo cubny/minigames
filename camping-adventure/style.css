@@ -382,3 +382,308 @@ kbd {
     font-size: 1rem;
   }
 }
+
+/* =========================================================================
+   Mario Maker–Style Level Editor UI
+   ========================================================================= */
+.maker-toggle-btn {
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(242, 166, 73, 0.55);
+  background: linear-gradient(180deg, rgba(242, 166, 73, 0.24) 0%, rgba(217, 122, 38, 0.28) 100%);
+  color: #ffe3b0;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.1s, filter 0.15s, background 0.15s;
+}
+
+.maker-toggle-btn:hover {
+  filter: brightness(1.12);
+}
+
+.maker-toggle-btn.active {
+  background: linear-gradient(180deg, #f6b45c 0%, var(--amber-deep) 100%);
+  color: #211508;
+}
+
+.editor-chrome {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--bg-panel);
+  border: 1px solid rgba(242, 166, 73, 0.32);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.editor-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.editor-meta, .editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ed-input, .ed-select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--border-soft);
+  background: rgba(12, 18, 14, 0.55);
+  color: var(--cream);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.ed-input {
+  width: 175px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ed-btn {
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border-soft);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--cream);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s, transform 0.1s;
+}
+
+.ed-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.ed-btn:active {
+  transform: scale(0.95);
+}
+
+.ed-btn-danger {
+  border-color: rgba(217, 93, 74, 0.45);
+  color: #ffb4a8;
+}
+
+.ed-play-btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(180deg, #6bd469 0%, #3a9c46 100%);
+  color: #0b2410;
+  font-size: 0.9rem;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(58, 156, 70, 0.4);
+  transition: transform 0.1s, filter 0.15s;
+}
+
+.ed-play-btn:hover {
+  filter: brightness(1.08);
+}
+
+.ed-play-btn:active {
+  transform: scale(0.96);
+}
+
+.editor-palette {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 4px 2px 2px;
+  scrollbar-width: thin;
+}
+
+.tool-tile {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 62px;
+  padding: 6px 8px;
+  border-radius: 11px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  background: rgba(12, 18, 14, 0.48);
+  color: var(--cream-muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.12s, background 0.12s;
+}
+
+.tool-tile:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--cream);
+}
+
+.tool-tile.active {
+  border-color: var(--amber);
+  background: rgba(242, 166, 73, 0.22);
+  color: #fff6e2;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(242, 166, 73, 0.28);
+}
+
+.tool-icon {
+  font-size: 1.15rem;
+  line-height: 1.1;
+}
+
+.editor-scrubber {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+}
+
+.editor-scrubber input[type="range"] {
+  flex: 1;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+
+.ed-coords {
+  min-width: 78px;
+  text-align: right;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--cream-muted);
+}
+
+.playtest-back-btn {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 8;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 2px solid rgba(242, 166, 73, 0.8);
+  background: rgba(20, 30, 24, 0.86);
+  color: #ffe3b0;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+
+.playtest-back-btn:hover {
+  background: rgba(242, 166, 73, 0.92);
+  color: #211508;
+}
+
+.toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(20, 30, 24, 0.92);
+  border: 1px solid rgba(242, 166, 73, 0.65);
+  color: #fff3d6;
+  font-size: 0.86rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.courses-card {
+  width: min(560px, 100%);
+  max-height: 86vh;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.courses-card h2 {
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.courses-save-row {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.courses-section {
+  margin-top: 12px;
+}
+
+.courses-section h3 {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--amber);
+}
+
+.courses-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.course-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-soft);
+}
+
+.course-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.course-row-name {
+  font-weight: 800;
+  font-size: 0.92rem;
+  color: var(--cream);
+}
+
+.course-row-meta {
+  font-size: 0.75rem;
+  color: var(--cream-muted);
+}
+
+.course-row-btns {
+  display: flex;
+  gap: 5px;
+}
+
+.course-empty {
+  font-size: 0.85rem;
+  color: var(--cream-muted);
+  padding: 8px 4px;
+}
+
+#game-canvas.editor-cursor {
+  cursor: crosshair;
+}
+
