@@ -439,10 +439,29 @@
     }, 2400);
   }
 
+  let cachedPreviewLvl = null;
+  let cachedPreviewCourse = null;
+  let previewDirty = true;
+
+  function invalidateEditorPreview() {
+    previewDirty = true;
+    if (engine.pokeEditor) engine.pokeEditor();
+  }
+
+  function getEditorPreviewLevel(c) {
+    if (!cachedPreviewLvl || previewDirty || cachedPreviewCourse !== c) {
+      cachedPreviewLvl = engine.buildRuntimeLevel(c);
+      cachedPreviewCourse = c;
+      previewDirty = false;
+    }
+    return cachedPreviewLvl;
+  }
+
   function pushUndo() {
     ed.undoStack.push(cloneData(ed.course));
     if (ed.undoStack.length > 40) ed.undoStack.shift();
     ed.redoStack = [];
+    invalidateEditorPreview();
   }
 
   function undo() {
@@ -452,6 +471,7 @@
     clearSelection();
     syncMetaInputs();
     buildPalette();
+    invalidateEditorPreview();
     sfx.uiClick();
     showToast('Undone');
   }
@@ -463,6 +483,7 @@
     clearSelection();
     syncMetaInputs();
     buildPalette();
+    invalidateEditorPreview();
     sfx.uiClick();
     showToast('Redone');
   }
@@ -1420,6 +1441,7 @@
   canvas.addEventListener('pointerdown', (e) => {
     if (!ed.active) return;
     e.preventDefault();
+    if (engine.pokeEditor) engine.pokeEditor();
     sfx.ensure();
     canvas.setPointerCapture(e.pointerId);
     const pos = getCanvasPos(e);
@@ -1461,6 +1483,7 @@
 
   canvas.addEventListener('pointermove', (e) => {
     if (!ed.active) return;
+    if (engine.pokeEditor) engine.pokeEditor();
     const pos = getCanvasPos(e);
     ed.hover = {
       inside: true,
@@ -1494,6 +1517,7 @@
         item.minX += dx;
         item.maxX += dx;
       }
+      invalidateEditorPreview();
       return;
     }
 
@@ -1503,6 +1527,7 @@
       } else if (ed.tool !== 'select') {
         applyToolAt(pos.wx, pos.wy, true);
       }
+      invalidateEditorPreview();
     }
   });
 
@@ -1543,6 +1568,7 @@
     (e) => {
       if (!ed.active) return;
       e.preventDefault();
+      if (engine.pokeEditor) engine.pokeEditor();
       const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       setCamX(ed.camX + delta * 1.1);
     },
@@ -1610,13 +1636,27 @@
     }
   });
 
+  // Any UI interaction in editor chrome/scrubber wakes editor & invalidates preview cache
+  if (dom.chrome) {
+    dom.chrome.addEventListener('input', invalidateEditorPreview);
+    dom.chrome.addEventListener('change', invalidateEditorPreview);
+    dom.chrome.addEventListener('click', () => {
+      if (ed.active) invalidateEditorPreview();
+    });
+  }
+  if (dom.scrubber) {
+    dom.scrubber.addEventListener('input', () => {
+      if (engine.pokeEditor) engine.pokeEditor();
+    });
+  }
+
   // =========================================================================
   // Editor Renderer (WYSIWYG World + Grid + Tracks + Ghost + Selection)
   // =========================================================================
   function renderEditor(ctx) {
     const c = ed.course;
     const theme = THEMES[c.theme] || THEMES.morning;
-    const previewLvl = engine.buildRuntimeLevel(c);
+    const previewLvl = getEditorPreviewLevel(c);
 
     // 1. Render actual game world (including live-animated custom objects!)
     engine.renderLevelObjects(previewLvl, theme, ed.camX);
@@ -1690,9 +1730,12 @@
       const sx = c.spawn.x + 18;
       const sy = c.spawn.y + 64;
       if (SPRITE.loaded) {
+        const src = SPRITE.baked ? SPRITE.baked.source : SPRITE.img;
+        const cw = SPRITE.baked ? SPRITE.baked.cellW : SPRITE.cellW;
+        const ch = SPRITE.baked ? SPRITE.baked.cellH : SPRITE.cellH;
         ctx.drawImage(
-          SPRITE.img,
-          0, 0, SPRITE.cellW, SPRITE.cellH,
+          src,
+          0, 0, cw, ch,
           sx - SPRITE.drawW / 2 - 4,
           sy - SPRITE.drawH + 4,
           SPRITE.drawW,
@@ -2179,9 +2222,41 @@
       }
     }
 
-    const finalCanvas = cl.autoTrim
-      ? trimAndPackCanvas(work.canvas, imgData, sp.mode, Math.max(1, Number(sp.cols) || 1), Math.max(1, Number(sp.rows) || 1), bands)
+    const cols = Math.max(1, Number(sp.cols) || 1);
+    const rows = Math.max(1, Number(sp.rows) || 1);
+    let finalCanvas = cl.autoTrim
+      ? trimAndPackCanvas(work.canvas, imgData, sp.mode, cols, rows, bands)
       : work.canvas;
+
+    // Progressive step-downscale oversized sprites to crisp 3x game resolution (prevents crunchy 30x aliasing & huge PNGs)
+    const maxCellDim = sp.mode === 'spritesheet' ? 220 : 256;
+    const curCellW = finalCanvas.width / (sp.mode === 'spritesheet' ? cols : 1);
+    const curCellH = finalCanvas.height / (sp.mode === 'spritesheet' ? rows : 1);
+    const maxCur = Math.max(curCellW, curCellH);
+    if (maxCur > maxCellDim) {
+      const ratio = maxCellDim / maxCur;
+      const targetW = Math.max(1, Math.round(finalCanvas.width * ratio));
+      const targetH = Math.max(1, Math.round(finalCanvas.height * ratio));
+      let cur = finalCanvas;
+      while (cur.width * 0.5 >= targetW * 1.15 && cur.height * 0.5 >= targetH * 1.15) {
+        const step = document.createElement('canvas');
+        step.width = Math.max(targetW, Math.round(cur.width * 0.5));
+        step.height = Math.max(targetH, Math.round(cur.height * 0.5));
+        const sctx = step.getContext('2d');
+        sctx.imageSmoothingEnabled = true;
+        sctx.imageSmoothingQuality = 'high';
+        sctx.drawImage(cur, 0, 0, step.width, step.height);
+        cur = step;
+      }
+      const resized = document.createElement('canvas');
+      resized.width = targetW;
+      resized.height = targetH;
+      const rctx = resized.getContext('2d');
+      rctx.imageSmoothingEnabled = true;
+      rctx.imageSmoothingQuality = 'high';
+      rctx.drawImage(cur, 0, 0, targetW, targetH);
+      finalCanvas = resized;
+    }
 
     const outSrc = finalCanvas.toDataURL('image/png');
     sp.src = outSrc;
@@ -2696,7 +2771,27 @@
 
   function renderStudioPreviewLoop(now) {
     if (!studio.open || !studio.draft) return;
-    const dt = studio.lastRaf ? Math.min(0.05, (now - studio.lastRaf) / 1000) : 1 / 60;
+    if (document.hidden) {
+      studio.lastRaf = 0;
+      studio.rafId = requestAnimationFrame(renderStudioPreviewLoop);
+      return;
+    }
+
+    // Throttle studio preview to ~30fps when animating, and skip redraws when paused & unchanged
+    const isAnimating = studio.playing || studio.actionTimer > 0;
+    if (!studio.dirty && !isAnimating) {
+      studio.lastRaf = now;
+      studio.rafId = requestAnimationFrame(renderStudioPreviewLoop);
+      return;
+    }
+    if (!studio.dirty && studio.lastDrawTime && now - studio.lastDrawTime < 33) {
+      studio.rafId = requestAnimationFrame(renderStudioPreviewLoop);
+      return;
+    }
+    studio.dirty = false;
+    studio.lastDrawTime = now;
+
+    const dt = studio.lastRaf ? Math.min(0.05, (now - studio.lastRaf) / 1000) : 1 / 30;
     studio.lastRaf = now;
 
     if (studio.playing) {
@@ -2747,16 +2842,7 @@
     if (d.kind === 'collectible') {
       oy += Math.sin(studio.simTime * (Number(cfg.bobSpeed) || 3.4)) * (Number(cfg.bobAmp) || 0);
       if (cfg.glow) {
-        pctx.save();
-        pctx.globalAlpha = 0.55;
-        const g = pctx.createRadialGradient(ox + rw / 2, oy + rh / 2, 4, ox + rw / 2, oy + rh / 2, Math.max(rw, rh) * 0.85);
-        g.addColorStop(0, cfg.glowColor || '#ffe270');
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-        pctx.fillStyle = g;
-        pctx.beginPath();
-        pctx.arc(ox + rw / 2, oy + rh / 2, Math.max(rw, rh) * 0.85, 0, Math.PI * 2);
-        pctx.fill();
-        pctx.restore();
+        engine.drawGlow(pctx, ox + rw / 2, oy + rh / 2, Math.max(rw, rh) * 0.85, cfg.glowColor || '#ffe270', 0.55);
       }
     } else if (d.kind === 'bouncer' && studio.actionTimer > 0) {
       const b = Math.sin((studio.actionTimer / 0.6) * Math.PI);
@@ -2769,16 +2855,7 @@
         oy -= Math.sin((studio.actionTimer / 0.6) * Math.PI) * 34;
       }
     } else if (d.kind === 'decoration' && cfg.glow) {
-      pctx.save();
-      pctx.globalAlpha = 0.48;
-      const g = pctx.createRadialGradient(ox + rw / 2, oy + rh * 0.45, 4, ox + rw / 2, oy + rh * 0.45, Math.max(rw, rh));
-      g.addColorStop(0, cfg.glowColor || '#ffd873');
-      g.addColorStop(1, 'rgba(255,255,255,0)');
-      pctx.fillStyle = g;
-      pctx.beginPath();
-      pctx.arc(ox + rw / 2, oy + rh * 0.45, Math.max(rw, rh), 0, Math.PI * 2);
-      pctx.fill();
-      pctx.restore();
+      engine.drawGlow(pctx, ox + rw / 2, oy + rh * 0.45, Math.max(rw, rh), cfg.glowColor || '#ffd873', 0.48);
     }
 
     // Ground shadow & subtle movement-direction arrow
@@ -2822,15 +2899,31 @@
       time: studio.simTime,
     });
 
-    // Frame readout pill & Spritesheet Grid Slicer Canvas
+    // Frame readout pill & Spritesheet Grid Slicer Canvas (only mutate DOM / redraw slicer on actual change!)
     if (sp.src && sp.mode === 'spritesheet') {
       const fr = computeCustomSpriteFrame(sp, studio.simTime, useAction, actionProgress);
-      dom.studioFramePill.textContent = `Row ${fr.row} • Frame ${fr.col + 1}/${fr.cols} • ${sp.fps} fps`;
-      renderSlicerCanvas(sp, fr);
+      const pillText = `Row ${fr.row} • Frame ${fr.col + 1}/${fr.cols} • ${sp.fps} fps`;
+      if (studio.lastPillText !== pillText) {
+        studio.lastPillText = pillText;
+        dom.studioFramePill.textContent = pillText;
+      }
+      const slicerKey = `${sp.src.length}:${sp.src.slice(-24)}|${sp.cols}|${sp.rows}|${fr.row}|${fr.col}`;
+      if (studio.lastSlicerKey !== slicerKey) {
+        studio.lastSlicerKey = slicerKey;
+        renderSlicerCanvas(sp, fr);
+      }
     } else if (sp.src) {
-      dom.studioFramePill.textContent = `Single Image • ${sp.drawW}×${sp.drawH}px`;
+      const pillText = `Single Image • ${sp.drawW}×${sp.drawH}px`;
+      if (studio.lastPillText !== pillText) {
+        studio.lastPillText = pillText;
+        dom.studioFramePill.textContent = pillText;
+      }
     } else {
-      dom.studioFramePill.textContent = `Icon Fallback • ${sp.drawW}×${sp.drawH}px`;
+      const pillText = `Icon Fallback • ${sp.drawW}×${sp.drawH}px`;
+      if (studio.lastPillText !== pillText) {
+        studio.lastPillText = pillText;
+        dom.studioFramePill.textContent = pillText;
+      }
     }
 
     studio.rafId = requestAnimationFrame(renderStudioPreviewLoop);
@@ -2999,6 +3092,11 @@
     syncStudioSpriteUI();
 
     dom.studioModal.classList.remove('hidden');
+    studio.dirty = true;
+    studio.lastDrawTime = 0;
+    studio.lastPillText = '';
+    studio.lastSlicerKey = '';
+    if (engine.setEditorPaused) engine.setEditorPaused(true);
     cancelAnimationFrame(studio.rafId);
     studio.rafId = requestAnimationFrame(renderStudioPreviewLoop);
     sfx.uiClick();
@@ -3008,6 +3106,18 @@
     studio.open = false;
     cancelAnimationFrame(studio.rafId);
     dom.studioModal.classList.add('hidden');
+    if (engine.setEditorPaused) engine.setEditorPaused(false);
+    invalidateEditorPreview();
+  }
+
+  if (dom.studioModal) {
+    const markStudioDirty = () => {
+      studio.dirty = true;
+      studio.lastSlicerKey = '';
+    };
+    dom.studioModal.addEventListener('input', markStudioDirty);
+    dom.studioModal.addEventListener('change', markStudioDirty);
+    dom.studioModal.addEventListener('click', markStudioDirty);
   }
 
   function saveStudioDraft() {
@@ -3393,6 +3503,7 @@
     updateCanvasCursor();
     syncMetaInputs();
     buildPalette();
+    invalidateEditorPreview();
     engine.enterEditor(renderEditor);
   }
 

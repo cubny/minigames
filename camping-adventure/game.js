@@ -6,15 +6,29 @@
   // =========================================================================
   const canvas = document.getElementById('game-canvas');
   const ctx = canvas.getContext('2d');
+  const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent || '');
 
   const VIEW_W = 960;
   const VIEW_H = 540;
+  let currentDpr = 1;
+  let lastTime = performance.now();
+  let accum = 0;
+  const STEP = 1 / 60;
+  let rafId = 0;
+  let forceRender = true;
+  let editorPaused = false;
+  let editorActiveUntil = 0;
+  let lastEditorRenderTime = 0;
+  let loopInitialized = false;
 
   function resizeCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = VIEW_W * dpr;
-    canvas.height = VIEW_H * dpr;
+    // 1.5x on Safari keeps Retina crispness while cutting pixel fill work ~44% vs 2x
+    const dpr = isSafari ? Math.min(window.devicePixelRatio || 1, 1.5) : Math.min(window.devicePixelRatio || 1, 1.75);
+    currentDpr = dpr;
+    canvas.width = Math.round(VIEW_W * dpr);
+    canvas.height = Math.round(VIEW_H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (loopInitialized) requestRender();
   }
   resizeCanvas();
   window.addEventListener('resize', resizeCanvas);
@@ -156,9 +170,33 @@
   // =========================================================================
   // Spritesheet Asset (8 cols x 2 rows, 264x340 per cell)
   // =========================================================================
+  function bakeSpritesheet(img, cols, rows, drawW, drawH, onReady) {
+    // Pre-scale huge PNGs into a crisp 2x Retina immutable ImageBitmap (avoids Safari canvas-to-canvas flushes!)
+    const scale = 2;
+    const cw = Math.round(drawW * scale);
+    const ch = Math.round(drawH * scale);
+    const c = document.createElement('canvas');
+    c.width = cw * cols;
+    c.height = ch * rows;
+    const cctx = c.getContext('2d');
+    cctx.imageSmoothingEnabled = true;
+    cctx.imageSmoothingQuality = 'high';
+    cctx.drawImage(img, 0, 0, c.width, c.height);
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(c)
+        .then((bitmap) => onReady({ source: bitmap, cellW: cw, cellH: ch }))
+        .catch(() => onReady({ source: img, cellW: img.naturalWidth / cols, cellH: img.naturalHeight / rows }));
+    } else {
+      const bakedImg = new Image();
+      bakedImg.onload = () => onReady({ source: bakedImg, cellW: cw, cellH: ch });
+      bakedImg.src = c.toDataURL('image/png');
+    }
+  }
+
   const SPRITE = {
     img: new Image(),
     loaded: false,
+    baked: null,
     cellW: 264,
     cellH: 340,
     cols: 8,
@@ -168,12 +206,18 @@
   };
   SPRITE.img.onload = () => {
     SPRITE.loaded = true;
+    requestRender();
+    bakeSpritesheet(SPRITE.img, SPRITE.cols, SPRITE.rows, SPRITE.drawW, SPRITE.drawH, (res) => {
+      SPRITE.baked = res;
+      requestRender();
+    });
   };
   SPRITE.img.src = './assets/camper-sheet.png';
 
   const THROW_SPRITE = {
     img: new Image(),
     loaded: false,
+    baked: null,
     cellW: 308,
     cellH: 340,
     cols: 8,
@@ -182,8 +226,313 @@
   };
   THROW_SPRITE.img.onload = () => {
     THROW_SPRITE.loaded = true;
+    requestRender();
+    bakeSpritesheet(THROW_SPRITE.img, THROW_SPRITE.cols, 1, THROW_SPRITE.drawW, THROW_SPRITE.drawH, (res) => {
+      THROW_SPRITE.baked = res;
+      requestRender();
+    });
   };
   THROW_SPRITE.img.src = './assets/camper-throw.png';
+
+  const BRIDGE_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    // Exact stitched seam fractions for 3-slice rendering (left cap | repeating middle | right cap)
+    leftFrac: 0.118,
+    rightFrac: 0.881,
+  };
+  BRIDGE_SPRITE.img.onload = () => {
+    BRIDGE_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(BRIDGE_SPRITE.img)
+        .then((bm) => {
+          BRIDGE_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+  };
+  BRIDGE_SPRITE.img.src = './assets/bridge-sheet.png';
+
+  const MUSHROOM_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    cols: 6,
+    cellW: 141,
+    cellH: 230,
+    drawW: 54,
+    drawH: Math.round(54 * (230 / 141)), // 88px cell -> ~52x62px resting, ~86px stretched
+  };
+  MUSHROOM_SPRITE.img.onload = () => {
+    MUSHROOM_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(MUSHROOM_SPRITE.img)
+        .then((bm) => {
+          MUSHROOM_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+  };
+  MUSHROOM_SPRITE.img.src = './assets/mushroom-sheet.png';
+
+  const TENT_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    drawW: 168,
+    drawH: Math.round(168 * (280 / 380)), // 124px tall
+  };
+  TENT_SPRITE.img.onload = () => {
+    TENT_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(TENT_SPRITE.img)
+        .then((bm) => {
+          TENT_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+  };
+  TENT_SPRITE.img.src = './assets/tent.png';
+
+  const CAMPFIRE_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    cols: 6,
+    drawW: 50,
+    drawH: Math.round(50 * (247 / 140)), // 88px tall
+  };
+  CAMPFIRE_SPRITE.img.onload = () => {
+    CAMPFIRE_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(CAMPFIRE_SPRITE.img)
+        .then((bm) => {
+          CAMPFIRE_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+  };
+  CAMPFIRE_SPRITE.img.src = './assets/campfire-sheet.png';
+
+  const SIGN_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    drawW: 96,
+    drawH: Math.round(96 * (159 / 240)), // 64px tall
+  };
+  SIGN_SPRITE.img.onload = () => {
+    SIGN_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(SIGN_SPRITE.img)
+        .then((bm) => {
+          SIGN_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+  };
+  SIGN_SPRITE.img.src = './assets/signpost.png';
+
+  const BRAMBLE_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    drawH: 30,
+  };
+  BRAMBLE_SPRITE.img.onload = () => {
+    BRAMBLE_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(BRAMBLE_SPRITE.img)
+        .then((bm) => {
+          BRAMBLE_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+  };
+  BRAMBLE_SPRITE.img.src = './assets/bramble.png';
+
+  const LANTERN_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    unlitBitmap: null,
+    drawH: 78,
+    drawW: Math.round(78 * (95 / 220)), // 34px wide
+  };
+  LANTERN_SPRITE.img.onload = () => {
+    LANTERN_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(LANTERN_SPRITE.img)
+        .then((bm) => {
+          LANTERN_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+    // Pre-bake a cooler, dimmer unlit variant so lighting a checkpoint feels super rewarding!
+    bakeAtmosphericBackdrop(
+      LANTERN_SPRITE.img,
+      { filter: 'saturate(0.45) brightness(0.72)', washColor: '#3a4a58', washAlpha: 0.28, preserveAlpha: true },
+      (bm) => {
+        LANTERN_SPRITE.unlitBitmap = bm;
+        requestRender();
+      }
+    );
+  };
+  LANTERN_SPRITE.img.src = './assets/lantern-post.png';
+
+  const HEART_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    drawW: 32,
+    drawH: Math.round(32 * (84 / 96)), // 28px tall
+  };
+  HEART_SPRITE.img.onload = () => {
+    HEART_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(HEART_SPRITE.img)
+        .then((bm) => {
+          HEART_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+  };
+  HEART_SPRITE.img.src = './assets/heart.png';
+
+  function loadGroundLayer(src) {
+    const entry = { img: new Image(), loaded: false, bitmap: null, nightBitmap: null };
+    entry.img.onload = () => {
+      entry.loaded = true;
+      requestRender();
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(entry.img)
+          .then((bm) => {
+            entry.bitmap = bm;
+            requestRender();
+          })
+          .catch(() => {});
+      }
+      // Subtle moonlit tint baked once for Starlight Night theme
+      bakeAtmosphericBackdrop(
+        entry.img,
+        { filter: 'saturate(0.72) brightness(0.76)', washColor: '#16294a', washAlpha: 0.24, preserveAlpha: true },
+        (bm) => {
+          entry.nightBitmap = bm;
+          requestRender();
+        }
+      );
+    };
+    entry.img.src = src;
+    return entry;
+  }
+
+  const GROUND_SPRITE = loadGroundLayer('./assets/ground.png');
+
+  function bakeAtmosphericBackdrop(img, opts, onReady) {
+    // Bake gentle depth-of-field blur, desaturation & atmospheric mist ONCE into an immutable ImageBitmap
+    // so foreground gameplay sprites pop cleanly with zero per-frame Safari cost!
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cctx = c.getContext('2d');
+    if ('filter' in cctx && opts.filter) {
+      cctx.filter = opts.filter;
+    }
+    cctx.drawImage(img, 0, 0, w, h);
+    if ('filter' in cctx) cctx.filter = 'none';
+
+    if (opts.washColor && opts.washAlpha > 0) {
+      cctx.globalCompositeOperation = opts.preserveAlpha ? 'source-atop' : 'source-over';
+      cctx.globalAlpha = opts.washAlpha;
+      cctx.fillStyle = opts.washColor;
+      cctx.fillRect(0, 0, w, h);
+      cctx.globalAlpha = 1;
+      cctx.globalCompositeOperation = 'source-over';
+    }
+
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(c)
+        .then((bm) => onReady(bm))
+        .catch(() => onReady(img));
+    } else {
+      const out = new Image();
+      out.onload = () => onReady(out);
+      out.src = c.toDataURL(opts.preserveAlpha ? 'image/png' : 'image/jpeg', 0.88);
+    }
+  }
+
+  function loadBgBitmap(src, opts) {
+    const entry = { img: new Image(), loaded: false, bitmap: null };
+    entry.img.onload = () => {
+      entry.loaded = true;
+      requestRender();
+      bakeAtmosphericBackdrop(entry.img, opts, (bm) => {
+        entry.bitmap = bm;
+        requestRender();
+      });
+    };
+    entry.img.src = src;
+    return entry;
+  }
+
+  const BG_BACKDROPS = {
+    morning: loadBgBitmap('./assets/bg-morning.jpg', {
+      filter: 'blur(1.2px) saturate(0.75)',
+      washColor: '#cfe6f2',
+      washAlpha: 0.24,
+      preserveAlpha: false,
+    }),
+    sunset: loadBgBitmap('./assets/bg-sunset.jpg', {
+      filter: 'blur(1.2px) saturate(0.78)',
+      washColor: '#f2c8a8',
+      washAlpha: 0.22,
+      preserveAlpha: false,
+    }),
+    night: loadBgBitmap('./assets/bg-night.jpg', {
+      filter: 'blur(1.2px) saturate(0.75)',
+      washColor: '#13223b',
+      washAlpha: 0.28,
+      preserveAlpha: false,
+    }),
+  };
+
+  // Per-theme atmospheric pine forest layers (baked once on load so foreground objects pop!)
+  const BG_PINES_RAW = { img: new Image(), loaded: false, variants: {} };
+  BG_PINES_RAW.img.onload = () => {
+    BG_PINES_RAW.loaded = true;
+    requestRender();
+    const pineConfigs = {
+      morning: { filter: 'blur(1.8px) saturate(0.55) brightness(1.06)', washColor: '#b9d8e4', washAlpha: 0.42, preserveAlpha: true },
+      sunset: { filter: 'blur(1.8px) saturate(0.58) brightness(0.96)', washColor: '#d9a48a', washAlpha: 0.42, preserveAlpha: true },
+      night: { filter: 'blur(1.8px) saturate(0.45) brightness(0.68)', washColor: '#142642', washAlpha: 0.52, preserveAlpha: true },
+    };
+    for (const key of Object.keys(pineConfigs)) {
+      bakeAtmosphericBackdrop(BG_PINES_RAW.img, pineConfigs[key], (bm) => {
+        BG_PINES_RAW.variants[key] = bm;
+        requestRender();
+      });
+    }
+  };
+  BG_PINES_RAW.img.src = './assets/bg-pines.png';
 
   // =========================================================================
   // Custom Object Types & Spritesheet Cache / Renderer
@@ -280,6 +629,79 @@
   };
 
   const customImageCache = new Map();
+  const customMipCache = new Map();
+
+  function stepDownscaleToCanvas(img, targetW, targetH) {
+    let cur = img;
+    let cw = img.naturalWidth || img.width;
+    let ch = img.naturalHeight || img.height;
+    // Progressive 0.5x halving eliminates Safari/Canvas 2D mipmap aliasing & jaggedness
+    while (cw * 0.5 >= targetW * 1.15 && ch * 0.5 >= targetH * 1.15) {
+      const nw = Math.max(targetW, Math.round(cw * 0.5));
+      const nh = Math.max(targetH, Math.round(ch * 0.5));
+      const step = document.createElement('canvas');
+      step.width = nw;
+      step.height = nh;
+      const sctx = step.getContext('2d');
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(cur, 0, 0, cw, ch, 0, 0, nw, nh);
+      cur = step;
+      cw = nw;
+      ch = nh;
+    }
+    const out = document.createElement('canvas');
+    out.width = targetW;
+    out.height = targetH;
+    const octx = out.getContext('2d');
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(cur, 0, 0, cw, ch, 0, 0, targetW, targetH);
+    return out;
+  }
+
+  function getCustomMipSource(imgEntry, src, cols, rows, drawW, drawH) {
+    const natW = imgEntry.img.naturalWidth;
+    const natH = imgEntry.img.naturalHeight;
+    const srcCellW = natW / cols;
+    const srcCellH = natH / rows;
+    // Only bake a mipmap if source cell is significantly larger than 2x drawn size
+    if (srcCellW <= drawW * 2.4 && srcCellH <= drawH * 2.4) {
+      return { source: imgEntry.img, cellW: srcCellW, cellH: srcCellH };
+    }
+    // Quantize target cell size to multiples of 8px so slightly different scales share one crisp 2x mip
+    const tCellW = Math.min(Math.round(srcCellW), Math.max(16, Math.ceil((drawW * 2) / 8) * 8));
+    const tCellH = Math.min(Math.round(srcCellH), Math.max(16, Math.ceil((drawH * 2) / 8) * 8));
+    const key = `${src.length}:${src.slice(-32)}|${cols}x${rows}|${tCellW}x${tCellH}`;
+    let mip = customMipCache.get(key);
+    if (!mip) {
+      mip = { source: imgEntry.img, cellW: srcCellW, cellH: srcCellH, ready: false };
+      customMipCache.set(key, mip);
+      const baked = stepDownscaleToCanvas(imgEntry.img, tCellW * cols, tCellH * rows);
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(baked)
+          .then((bm) => {
+            mip.source = bm;
+            mip.cellW = tCellW;
+            mip.cellH = tCellH;
+            mip.ready = true;
+            requestRender();
+          })
+          .catch(() => {});
+      } else {
+        const im = new Image();
+        im.onload = () => {
+          mip.source = im;
+          mip.cellW = tCellW;
+          mip.cellH = tCellH;
+          mip.ready = true;
+          requestRender();
+        };
+        im.src = baked.toDataURL('image/png');
+      }
+    }
+    return mip;
+  }
 
   function getCustomImage(src) {
     if (!src) return null;
@@ -289,6 +711,7 @@
       entry = { img, loaded: false, error: false };
       img.onload = () => {
         entry.loaded = true;
+        requestRender();
       };
       img.onerror = () => {
         entry.error = true;
@@ -370,21 +793,21 @@
     if (imgEntry && imgEntry.loaded && imgEntry.img.naturalWidth > 0) {
       if (sp.mode === 'spritesheet') {
         const fr = computeCustomSpriteFrame(sp, timeSec, !!opts.useAction, opts.actionProgress);
-        const cellW = imgEntry.img.naturalWidth / fr.cols;
-        const cellH = imgEntry.img.naturalHeight / fr.rows;
+        const mip = getCustomMipSource(imgEntry, sp.src, fr.cols, fr.rows, drawW, drawH);
         targetCtx.drawImage(
-          imgEntry.img,
-          fr.col * cellW,
-          fr.row * cellH,
-          cellW,
-          cellH,
-          dx,
-          dy,
+          mip.source,
+          fr.col * mip.cellW,
+          fr.row * mip.cellH,
+          mip.cellW,
+          mip.cellH,
+          Math.round(dx),
+          Math.round(dy),
           drawW,
           drawH
         );
       } else {
-        targetCtx.drawImage(imgEntry.img, dx, dy, drawW, drawH);
+        const mip = getCustomMipSource(imgEntry, sp.src, 1, 1, drawW, drawH);
+        targetCtx.drawImage(mip.source, Math.round(dx), Math.round(dy), drawW, drawH);
       }
     } else {
       // Cozy styled fallback shape when no image is set yet
@@ -631,6 +1054,7 @@
   // =========================================================================
   const THEMES = {
     morning: {
+      key: 'morning',
       skyTop: '#5ca9d6',
       skyMid: '#9fd4e8',
       skyBot: '#f8dfad',
@@ -650,6 +1074,7 @@
       isNight: false,
     },
     sunset: {
+      key: 'sunset',
       skyTop: '#4c3f6e',
       skyMid: '#c26b6e',
       skyBot: '#f5b578',
@@ -669,6 +1094,7 @@
       isNight: false,
     },
     night: {
+      key: 'night',
       skyTop: '#0d1629',
       skyMid: '#182b47',
       skyBot: '#294563',
@@ -886,6 +1312,24 @@
     return true;
   }
 
+  function cloneTypeDef(t) {
+    if (!t || typeof t !== 'object') return t;
+    return {
+      ...t,
+      sprite: t.sprite ? { ...t.sprite } : undefined,
+      config: t.config ? { ...t.config } : undefined,
+    };
+  }
+
+  function cloneBuiltinOverrides(map) {
+    const out = {};
+    if (!map) return out;
+    for (const k of Object.keys(map)) {
+      out[k] = cloneTypeDef(map[k]);
+    }
+    return out;
+  }
+
   function buildRuntimeLevel(def) {
     const mergedBuiltins = {
       ...(campaign.builtinOverrides || {}),
@@ -894,19 +1338,20 @@
     const mergedCustomTypes = [];
     const seenTypeIds = new Set();
     for (const t of (def.customTypes || [])) {
-      mergedCustomTypes.push(JSON.parse(JSON.stringify(t)));
+      mergedCustomTypes.push(cloneTypeDef(t));
       seenTypeIds.add(t.id);
     }
     for (const t of (campaign.customTypes || [])) {
       if (!seenTypeIds.has(t.id)) {
-        mergedCustomTypes.push(JSON.parse(JSON.stringify(t)));
+        mergedCustomTypes.push(cloneTypeDef(t));
         seenTypeIds.add(t.id);
       }
     }
+    const clonedBuiltins = cloneBuiltinOverrides(mergedBuiltins);
     const hydratedDef = {
       ...def,
       customTypes: mergedCustomTypes,
-      builtinOverrides: mergedBuiltins,
+      builtinOverrides: clonedBuiltins,
     };
     return {
       ...hydratedDef,
@@ -936,7 +1381,7 @@
       hearts: (def.hearts || []).map((h) => ({ ...h, collected: false, bob: Math.random() * Math.PI * 2 })),
       customTypes: mergedCustomTypes,
       customObjects: buildRuntimeCustomObjects(hydratedDef),
-      builtinOverrides: JSON.parse(JSON.stringify(mergedBuiltins)),
+      builtinOverrides: clonedBuiltins,
     };
   }
 
@@ -1114,10 +1559,12 @@
     }
 
     ui.overlay.classList.remove('hidden');
+    requestRender();
   }
 
   function hideOverlay() {
     ui.overlay.classList.add('hidden');
+    ensureLoopRunning();
   }
 
   function startNewGame() {
@@ -1126,6 +1573,7 @@
     loadLevel(0, false);
     state.mode = 'playing';
     hideOverlay();
+    ensureLoopRunning();
   }
 
   function toggleMute() {
@@ -1641,9 +2089,9 @@
 
     // 6. Bouncy Mushrooms
     for (const m of lvl.mushrooms) {
-      if (m.bounceAnim > 0) m.bounceAnim = Math.max(0, m.bounceAnim - dt * 4);
-      const capBox = { x: m.x - 26, y: m.y - 30, w: 52, h: 28 };
-      if (p.vy >= 0 && rectsOverlap(p, capBox) && prevBottom <= m.y - 4) {
+      if (m.bounceAnim > 0) m.bounceAnim = Math.max(0, m.bounceAnim - dt * 2.6);
+      const capBox = { x: m.x - 26, y: m.y - 44, w: 52, h: 42 };
+      if (p.vy >= 0 && rectsOverlap(p, capBox) && prevBottom <= m.y - 10) {
         p.y = capBox.y - p.h;
         p.vy = -m.power;
         p.grounded = false;
@@ -1652,7 +2100,7 @@
         p.squashY = 1.26;
         m.bounceAnim = 1;
         sfx.bounce();
-        spawnParticles(m.x, m.y - 26, 12, '#ff7362', 140, 0.45, 220, 4);
+        spawnParticles(m.x, m.y - 42, 12, '#ff7362', 140, 0.45, 220, 4);
       }
     }
 
@@ -1987,79 +2435,43 @@
   }
 
   // =========================================================================
-  // Rendering
+  // Rendering (Zero Offscreen Canvas Blits, Batched Paths & Viewport Culling)
   // =========================================================================
-  function drawSkyAndBackdrop(theme, camX) {
-    // Sky gradient
-    const sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
-    sky.addColorStop(0, theme.skyTop);
-    sky.addColorStop(0.55, theme.skyMid);
-    sky.addColorStop(1, theme.skyBot);
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-
-    // Stars (night) or Clouds (day/sunset)
-    if (theme.isNight) {
-      for (const s of state.starsSky) {
-        const alpha = 0.45 + 0.55 * Math.sin(state.time * 2.2 + s.phase);
-        ctx.fillStyle = `rgba(255, 249, 224, ${alpha.toFixed(2)})`;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Sun or Crescent Moon
-    const orbX = VIEW_W * 0.78 - camX * 0.025;
-    const orbY = theme.isNight ? 92 : 112;
-    const glow = ctx.createRadialGradient(orbX, orbY, 12, orbX, orbY, 110);
-    glow.addColorStop(0, theme.sunGlow);
-    glow.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(orbX, orbY, 110, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = theme.sunColor;
-    ctx.beginPath();
-    ctx.arc(orbX, orbY, theme.isNight ? 30 : 38, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (theme.isNight) {
-      // Crescent cutout
-      ctx.fillStyle = theme.skyTop;
-      ctx.beginPath();
-      ctx.arc(orbX + 12, orbY - 7, 26, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    if (!theme.isNight) {
-      ctx.fillStyle = theme.skyBot === '#f5b578' ? 'rgba(255, 224, 194, 0.55)' : 'rgba(255, 252, 242, 0.72)';
-      for (const c of state.clouds) {
-        const cx = ((c.x - camX * 0.06) % (VIEW_W + 280) + VIEW_W + 280) % (VIEW_W + 280) - 140;
-        drawCloud(cx, c.y, c.scale);
-      }
-    }
-
-    // Distant Mountains (Parallax 0.12)
-    drawMountainRange(camX * 0.12, 340, 145, 240, theme.farMountain);
-
-    // Mid Hills (Parallax 0.24)
-    drawMountainRange(camX * 0.24 + 90, 395, 95, 190, theme.midHill);
-
-    // Far Pine Trees (Parallax 0.38)
-    drawPineLayer(camX * 0.38, 430, 88, 74, theme.pineBack);
-
-    // Near Pine Trees (Parallax 0.55)
-    drawPineLayer(camX * 0.55 + 40, 455, 110, 96, theme.pineFront);
+  function drawGlow(targetCtx, x, y, radius, color, alpha = 1) {
+    // Soft multi-step halo: zero createRadialGradient & zero offscreen-canvas IOSurface flushes in Safari
+    const prev = targetCtx.globalAlpha;
+    targetCtx.fillStyle = color;
+    targetCtx.globalAlpha = prev * alpha * 0.11;
+    targetCtx.beginPath();
+    targetCtx.arc(x, y, radius, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.globalAlpha = prev * alpha * 0.14;
+    targetCtx.beginPath();
+    targetCtx.arc(x, y, radius * 0.72, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.globalAlpha = prev * alpha * 0.18;
+    targetCtx.beginPath();
+    targetCtx.arc(x, y, radius * 0.48, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.globalAlpha = prev * alpha * 0.22;
+    targetCtx.beginPath();
+    targetCtx.arc(x, y, radius * 0.28, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.globalAlpha = prev;
   }
 
-  function drawCloud(x, y, s) {
-    ctx.beginPath();
-    ctx.arc(x, y, 22 * s, 0, Math.PI * 2);
-    ctx.arc(x + 22 * s, y - 8 * s, 26 * s, 0, Math.PI * 2);
-    ctx.arc(x + 48 * s, y, 20 * s, 0, Math.PI * 2);
-    ctx.fill();
+  const skyGradientCache = new WeakMap();
+
+  function getSkyGradient(theme) {
+    let sky = skyGradientCache.get(theme);
+    if (!sky) {
+      sky = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+      sky.addColorStop(0, theme.skyTop);
+      sky.addColorStop(0.55, theme.skyMid);
+      sky.addColorStop(1, theme.skyBot);
+      skyGradientCache.set(theme, sky);
+    }
+    return sky;
   }
 
   function drawMountainRange(offset, baseY, amp, step, color) {
@@ -2069,10 +2481,10 @@
     const startIdx = Math.floor(offset / step) - 1;
     const endIdx = startIdx + Math.ceil(VIEW_W / step) + 3;
     for (let i = startIdx; i <= endIdx; i++) {
-      const px = i * step - offset;
+      const px = Math.round(i * step - offset);
       const peakH = amp * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7 + 0.4)));
-      ctx.lineTo(px, baseY - peakH);
-      ctx.lineTo(px + step * 0.5, baseY - peakH * 0.35);
+      ctx.lineTo(px, Math.round(baseY - peakH));
+      ctx.lineTo(Math.round(px + step * 0.5), Math.round(baseY - peakH * 0.35));
     }
     ctx.lineTo(VIEW_W, VIEW_H);
     ctx.closePath();
@@ -2080,15 +2492,15 @@
   }
 
   function drawPineLayer(offset, baseY, height, spacing, color) {
+    // Single batched path fill for all visible pines (1 draw call instead of 20+, zero offscreen canvas copy)
     ctx.fillStyle = color;
     const startIdx = Math.floor(offset / spacing) - 1;
     const endIdx = startIdx + Math.ceil(VIEW_W / spacing) + 3;
+    ctx.beginPath();
     for (let i = startIdx; i <= endIdx; i++) {
-      const x = i * spacing - offset;
+      const x = Math.round(i * spacing - offset);
       const h = height * (0.72 + 0.4 * Math.abs(Math.sin(i * 2.3)));
       const w = h * 0.42;
-      // Layered pine silhouette
-      ctx.beginPath();
       ctx.moveTo(x, baseY - h);
       ctx.lineTo(x - w * 0.7, baseY - h * 0.45);
       ctx.lineTo(x - w * 0.42, baseY - h * 0.45);
@@ -2097,9 +2509,101 @@
       ctx.lineTo(x + w * 0.42, baseY - h * 0.45);
       ctx.lineTo(x + w * 0.7, baseY - h * 0.45);
       ctx.closePath();
+    }
+    ctx.fill();
+    ctx.fillRect(0, baseY - 2, VIEW_W, VIEW_H - baseY + 2);
+  }
+
+  function drawSkyAndBackdrop(theme, camX) {
+    const bgEntry = BG_BACKDROPS[theme.key] || BG_BACKDROPS.morning;
+    if (bgEntry && bgEntry.loaded) {
+      // Layer 1: Seamlessly tiled stitched sky + distant mountains (0.12x parallax, 1-2 ImageBitmap blits)
+      const bgSrc = bgEntry.bitmap || bgEntry.img;
+      const tileW = VIEW_W;
+      const offX = -(((camX * 0.12) % tileW + tileW) % tileW);
+      const x0 = Math.round(offX);
+      ctx.drawImage(bgSrc, x0, 0, tileW, VIEW_H);
+      if (x0 + tileW < VIEW_W) {
+        ctx.drawImage(bgSrc, x0 + tileW, 0, tileW, VIEW_H);
+      }
+
+      // Layer 2: Soft atmospheric stitched pine forest (0.38x parallax)
+      if (BG_PINES_RAW.loaded) {
+        const pSrc = BG_PINES_RAW.variants[theme.key] || BG_PINES_RAW.img;
+        const pH = 265;
+        const pW = Math.round(pH * ((BG_PINES_RAW.img.naturalWidth || 1280) / (BG_PINES_RAW.img.naturalHeight || 556)));
+        const pY = VIEW_H - pH + 16;
+        const pOff = -(((camX * 0.38) % pW + pW) % pW);
+        for (let px = Math.round(pOff); px < VIEW_W; px += pW) {
+          ctx.drawImage(pSrc, px, pY, pW, pH);
+        }
+      }
+      return;
+    }
+
+    // Fallback procedural sky while background image loads
+    ctx.fillStyle = getSkyGradient(theme);
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+
+    // Stars (night) batched into 3 alpha bands
+    if (theme.isNight) {
+      ctx.fillStyle = '#fff9e0';
+      const bands = [0.45, 0.72, 0.96];
+      const t = state.time * 2.2;
+      for (let b = 0; b < 3; b++) {
+        ctx.globalAlpha = bands[b];
+        ctx.beginPath();
+        for (let i = 0; i < state.starsSky.length; i++) {
+          const s = state.starsSky[i];
+          const v = 0.5 + 0.5 * Math.sin(t + s.phase);
+          const band = v < 0.33 ? 0 : v < 0.66 ? 1 : 2;
+          if (band !== b) continue;
+          ctx.moveTo(s.x + s.r, s.y);
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Sun or Crescent Moon
+    const orbX = VIEW_W * 0.78 - camX * 0.025;
+    const orbY = theme.isNight ? 92 : 112;
+    drawGlow(ctx, orbX, orbY, 105, theme.sunGlow, 1);
+
+    ctx.fillStyle = theme.sunColor;
+    ctx.beginPath();
+    ctx.arc(orbX, orbY, theme.isNight ? 30 : 38, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (theme.isNight) {
+      ctx.fillStyle = theme.skyTop;
+      ctx.beginPath();
+      ctx.arc(orbX + 12, orbY - 7, 26, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillRect(0, baseY - 2, VIEW_W, VIEW_H - baseY + 2);
+
+    if (!theme.isNight) {
+      ctx.fillStyle = theme.skyBot === '#f5b578' ? 'rgba(255, 224, 194, 0.55)' : 'rgba(255, 252, 242, 0.72)';
+      ctx.beginPath();
+      for (const c of state.clouds) {
+        const cx = ((c.x - camX * 0.06) % (VIEW_W + 280) + VIEW_W + 280) % (VIEW_W + 280) - 140;
+        const s = c.scale;
+        ctx.moveTo(cx + 22 * s, c.y);
+        ctx.arc(cx, c.y, 22 * s, 0, Math.PI * 2);
+        ctx.moveTo(cx + 22 * s + 26 * s, c.y - 8 * s);
+        ctx.arc(cx + 22 * s, c.y - 8 * s, 26 * s, 0, Math.PI * 2);
+        ctx.moveTo(cx + 48 * s + 20 * s, c.y);
+        ctx.arc(cx + 48 * s, c.y, 20 * s, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+
+    // 4 single-path batched parallax layers (zero offscreen-canvas blits)
+    drawMountainRange(camX * 0.12, 340, 145, 240, theme.farMountain);
+    drawMountainRange(camX * 0.24 + 90, 395, 95, 190, theme.midHill);
+    drawPineLayer(camX * 0.38, 430, 88, 74, theme.pineBack);
+    drawPineLayer(camX * 0.55 + 40, 455, 110, 96, theme.pineFront);
   }
 
   function drawStreamWater(theme, camX) {
@@ -2110,14 +2614,16 @@
     ctx.strokeStyle = theme.waterFoam;
     ctx.lineWidth = 2.5;
     ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    const span = VIEW_W + 120;
+    const shift = camX * 0.85 + state.time * 28;
     for (let i = -1; i < 16; i++) {
-      const wx = ((i * 78 - camX * 0.85 - state.time * 28) % (VIEW_W + 120) + VIEW_W + 120) % (VIEW_W + 120) - 60;
-      const wy = waterY + 9 + (i % 2) * 11;
-      ctx.beginPath();
+      const wx = ((i * 78 - shift) % span + span) % span - 60;
+      const wy = waterY + 9 + (i & 1) * 11;
       ctx.moveTo(wx, wy);
       ctx.quadraticCurveTo(wx + 16, wy - 4, wx + 32, wy);
-      ctx.stroke();
     }
+    ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
@@ -2126,6 +2632,61 @@
   function getBuiltinSpriteOverride(key) {
     const ov = activeBuiltinOverrides && activeBuiltinOverrides[key];
     return ov && ov.sprite && ov.sprite.src ? ov : null;
+  }
+
+  let currentViewLeft = -120;
+  let currentViewRight = VIEW_W + 120;
+
+  function drawMirroredThreeSliceGround(src, sw, sh, x, y, w, h, leftFrac, rightFrac) {
+    const sLeftW = Math.round(sw * leftFrac);
+    const sRightX = Math.round(sw * rightFrac);
+    const sRightW = sw - sRightX;
+    const sMidX = sLeftW;
+    const sMidW = sRightX - sLeftW;
+
+    const scale = h / sh;
+    const dx = Math.round(x);
+    const dy = Math.round(y);
+    const dw = Math.round(w);
+    const capL = Math.min(Math.round(sLeftW * scale), Math.floor(dw * 0.42));
+    const capR = Math.min(Math.round(sRightW * scale), Math.floor(dw * 0.42));
+
+    // Left cap (viewport culled)
+    if (dx + capL >= currentViewLeft && dx <= currentViewRight) {
+      ctx.drawImage(src, 0, 0, sLeftW, sh, dx, dy, capL, h);
+    }
+
+    // Ping-pong mirror-tiled middle with ODD tile count (1, 3, 5...):
+    // Left cap meets tile 0 (A->B), alternating B->A / A->B, and final tile ends on B to meet Right cap seamlessly!
+    const midStart = dx + capL;
+    const midEnd = dx + dw - capR;
+    const midSpan = midEnd - midStart;
+    if (midSpan > 0) {
+      const naturalTileW = Math.max(48, sMidW * scale);
+      let tileCount = Math.max(1, Math.round(midSpan / naturalTileW));
+      if (tileCount % 2 === 0) tileCount += 1; // Guarantee odd count so wavy strata match BOTH caps seamlessly!
+      const exactTileW = midSpan / tileCount;
+      for (let i = 0; i < tileCount; i++) {
+        const tx0 = Math.round(midStart + i * exactTileW);
+        const tx1 = Math.round(midStart + (i + 1) * exactTileW);
+        if (tx1 < currentViewLeft || tx0 > currentViewRight) continue;
+        const tw = tx1 - tx0;
+        if (i % 2 === 1) {
+          ctx.save();
+          ctx.translate(tx0 + tw, dy);
+          ctx.scale(-1, 1);
+          ctx.drawImage(src, sMidX, 0, sMidW, sh, 0, 0, tw, h);
+          ctx.restore();
+        } else {
+          ctx.drawImage(src, sMidX, 0, sMidW, sh, tx0, dy, tw, h);
+        }
+      }
+    }
+
+    // Right cap (viewport culled)
+    if (midEnd + capR >= currentViewLeft && midEnd <= currentViewRight) {
+      ctx.drawImage(src, sRightX, 0, sRightW, sh, midEnd, dy, capR, h);
+    }
   }
 
   function drawPlatform(p, theme) {
@@ -2144,17 +2705,39 @@
       }
     }
     if (p.style === 'ground') {
-      // Dirt body
+      if (GROUND_SPRITE.loaded) {
+        const src = (theme.isNight && GROUND_SPRITE.nightBitmap)
+          ? GROUND_SPRITE.nightBitmap
+          : (GROUND_SPRITE.bitmap || GROUND_SPRITE.img);
+        const sw = GROUND_SPRITE.img.naturalWidth || 720;
+        const sh = GROUND_SPRITE.img.naturalHeight || 330;
+        // Top ~14% of ground.png is the cute daisies & grass tufts above the walkable meadow line
+        const flowerOverhang = 24;
+        const visibleDepth = Math.max(p.h, VIEW_H - p.y + 8);
+        const dh = Math.min(Math.max(visibleDepth + flowerOverhang, 148), 220);
+        const gx = p.x - 4;
+        const gw = p.w + 8;
+        drawMirroredThreeSliceGround(src, sw, sh, gx, p.y - flowerOverhang, gw, dh, 0.06, 0.94);
+        return;
+      }
+
+      // Fallback procedural ground while images load
       ctx.fillStyle = theme.dirt;
       roundRect(ctx, p.x, p.y + 10, p.w, p.h, 10);
       ctx.fill();
 
-      // Subtle darker lower strata & pebbles
+      // Subtle darker lower strata & batched pebbles (clamped to visible viewport)
       ctx.fillStyle = theme.dirtDark;
       ctx.fillRect(p.x + 6, p.y + 42, p.w - 12, p.h - 42);
-      for (let px = p.x + 22; px < p.x + p.w - 20; px += 46) {
+      const pebStart = p.x + 22 + Math.max(0, Math.floor((currentViewLeft - (p.x + 22)) / 46)) * 46;
+      const pebEnd = Math.min(p.x + p.w - 20, currentViewRight);
+      if (pebStart < pebEnd) {
         ctx.beginPath();
-        ctx.ellipse(px, p.y + 34 + ((px * 7) % 18), 7, 4, 0, 0, Math.PI * 2);
+        for (let px = pebStart; px < pebEnd; px += 46) {
+          const py = p.y + 34 + ((px * 7) % 18);
+          ctx.moveTo(px + 7, py);
+          ctx.ellipse(px, py, 7, 4, 0, 0, Math.PI * 2);
+        }
         ctx.fill();
       }
 
@@ -2166,24 +2749,74 @@
       roundRect(ctx, p.x - 3, p.y, p.w + 6, 14, 7);
       ctx.fill();
 
-      // Grass blades & little wildflowers
-      for (let gx = p.x + 14; gx < p.x + p.w - 14; gx += 26) {
+      // Batched grass blades & little wildflowers (clamped to visible viewport)
+      const gStart = p.x + 14 + Math.max(0, Math.floor((currentViewLeft - (p.x + 14)) / 26)) * 26;
+      const gEnd = Math.min(p.x + p.w - 14, currentViewRight);
+      if (gStart < gEnd) {
         ctx.fillStyle = theme.grassTop;
         ctx.beginPath();
-        ctx.moveTo(gx, p.y);
-        ctx.lineTo(gx + 3, p.y - 7);
-        ctx.lineTo(gx + 7, p.y);
+        for (let gx = gStart; gx < gEnd; gx += 26) {
+          ctx.moveTo(gx, p.y);
+          ctx.lineTo(gx + 3, p.y - 7);
+          ctx.lineTo(gx + 7, p.y);
+        }
         ctx.fill();
 
-        if (gx % 78 < 26) {
-          ctx.fillStyle = theme.isNight ? '#a7d8ff' : '#fff0a8';
-          ctx.beginPath();
-          ctx.arc(gx + 12, p.y - 4, 2.5, 0, Math.PI * 2);
-          ctx.fill();
+        ctx.fillStyle = theme.isNight ? '#a7d8ff' : '#fff0a8';
+        ctx.beginPath();
+        for (let gx = gStart; gx < gEnd; gx += 26) {
+          if (gx % 78 < 26) {
+            ctx.moveTo(gx + 14.5, p.y - 4);
+            ctx.arc(gx + 12, p.y - 4, 2.5, 0, Math.PI * 2);
+          }
         }
+        ctx.fill();
       }
     } else {
-      // Log bridge or timber ledge (also used for moving platforms)
+      // Stitched burlap patchwork bridge (3-slice: left cap + tiled middle segments + right cap)
+      if (BRIDGE_SPRITE.loaded) {
+        const src = BRIDGE_SPRITE.bitmap || BRIDGE_SPRITE.img;
+        const sw = BRIDGE_SPRITE.img.naturalWidth || 680;
+        const sh = BRIDGE_SPRITE.img.naturalHeight || 102;
+        const sLeftW = Math.round(sw * BRIDGE_SPRITE.leftFrac);
+        const sRightX = Math.round(sw * BRIDGE_SPRITE.rightFrac);
+        const sRightW = sw - sRightX;
+        const sMidX = sLeftW;
+        const sMidW = sRightX - sLeftW;
+
+        // Slightly taller visual draw (+6px) so camper feet rest snugly on the top stitched ridge
+        const dh = Math.max(p.h + 6, 26);
+        const dy = Math.round(p.y - 2);
+        const scale = dh / sh;
+        const naturalCapL = Math.round(sLeftW * scale);
+        const naturalCapR = Math.round(sRightW * scale);
+        const capL = Math.min(naturalCapL, Math.floor(p.w * 0.45));
+        const capR = Math.min(naturalCapR, Math.floor(p.w * 0.45));
+        const dx = Math.round(p.x);
+        const dw = Math.round(p.w);
+
+        // Left cap (rounded end + cream strap)
+        ctx.drawImage(src, 0, 0, sLeftW, sh, dx, dy, capL, dh);
+
+        // Tiled middle segments (seamless, zero horizontal stretching)
+        const midStart = dx + capL;
+        const midEnd = dx + dw - capR;
+        const tileW = Math.max(16, Math.round(sMidW * scale));
+        let curX = midStart;
+        while (curX < midEnd) {
+          const rem = midEnd - curX;
+          const drawTileW = Math.min(tileW, rem);
+          const srcTileW = (drawTileW / tileW) * sMidW;
+          ctx.drawImage(src, sMidX, 0, srcTileW, sh, curX, dy, drawTileW, dh);
+          curX += drawTileW;
+        }
+
+        // Right cap (cream strap + rounded end)
+        ctx.drawImage(src, sRightX, 0, sRightW, sh, midEnd, dy, capR, dh);
+        return;
+      }
+
+      // Fallback procedural log bridge while image loads
       ctx.fillStyle = '#5c3c24';
       roundRect(ctx, p.x, p.y, p.w, p.h, 8);
       ctx.fill();
@@ -2192,15 +2825,15 @@
       roundRect(ctx, p.x + 2, p.y + 2, p.w - 4, p.h * 0.55, 6);
       ctx.fill();
 
-      // Log rings & rope lashings
+      // Batched log rings
       ctx.strokeStyle = '#3f2818';
       ctx.lineWidth = 2;
+      ctx.beginPath();
       for (let lx = p.x + 28; lx < p.x + p.w - 20; lx += 34) {
-        ctx.beginPath();
         ctx.moveTo(lx, p.y + 2);
         ctx.lineTo(lx, p.y + p.h - 2);
-        ctx.stroke();
       }
+      ctx.stroke();
       // Rope bands on ends
       ctx.fillStyle = '#d4b483';
       ctx.fillRect(p.x + 10, p.y - 1, 6, p.h + 2);
@@ -2240,7 +2873,29 @@
     }
     const x = sign.x;
     const y = sign.y;
-    // Wooden post
+    if (SIGN_SPRITE.loaded) {
+      const src = SIGN_SPRITE.bitmap || SIGN_SPRITE.img;
+      const dw = SIGN_SPRITE.drawW;
+      const dh = SIGN_SPRITE.drawH;
+      const drawX = Math.round(x - dw / 2);
+      const drawY = Math.round(y - dh + 2);
+      ctx.drawImage(src, drawX, drawY, dw, dh);
+      if (sign.text) {
+        const textY = Math.round(drawY + dh * 0.225);
+        ctx.font = 'bold 11px "Trebuchet MS", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = 'rgba(46, 28, 15, 0.85)';
+        ctx.strokeText(sign.text, x, textY);
+        ctx.fillStyle = '#fff5dc';
+        ctx.fillText(sign.text, x, textY);
+        ctx.textBaseline = 'alphabetic';
+      }
+      return;
+    }
+
+    // Fallback procedural signpost while image loads
     ctx.fillStyle = '#6e4a2e';
     ctx.fillRect(x - 4, y - 52, 8, 52);
     // Board
@@ -2277,6 +2932,30 @@
         actionProgress: m.bounceAnim > 0 ? 1 - m.bounceAnim : null,
         time: state.time,
       });
+      return;
+    }
+
+    if (MUSHROOM_SPRITE.loaded) {
+      let col = 0;
+      if (m.bounceAnim > 0) {
+        // Play frames 1 -> 2 -> 3 -> 4 -> 5 across the bounce animation
+        const progress = 1 - m.bounceAnim;
+        col = Math.min(MUSHROOM_SPRITE.cols - 1, 1 + Math.floor(progress * (MUSHROOM_SPRITE.cols - 1)));
+      }
+      const src = MUSHROOM_SPRITE.bitmap || MUSHROOM_SPRITE.img;
+      const cw = MUSHROOM_SPRITE.img.naturalWidth / MUSHROOM_SPRITE.cols;
+      const ch = MUSHROOM_SPRITE.img.naturalHeight;
+      ctx.drawImage(
+        src,
+        col * cw,
+        0,
+        cw,
+        ch,
+        Math.round(m.x - MUSHROOM_SPRITE.drawW / 2),
+        Math.round(m.y - MUSHROOM_SPRITE.drawH + 2),
+        MUSHROOM_SPRITE.drawW,
+        MUSHROOM_SPRITE.drawH
+      );
       return;
     }
 
@@ -2327,25 +3006,53 @@
       });
       return;
     }
-    // Prickly woodland brambles
+    if (BRAMBLE_SPRITE.loaded) {
+      const src = BRAMBLE_SPRITE.bitmap || BRAMBLE_SPRITE.img;
+      const sw = BRAMBLE_SPRITE.img.naturalWidth || 240;
+      const sh = BRAMBLE_SPRITE.img.naturalHeight || 102;
+      const dh = BRAMBLE_SPRITE.drawH;
+      const tileW = Math.max(24, Math.round(dh * (sw / sh)));
+      const dy = Math.round(h.y - dh + 2);
+      const startX = Math.round(h.x);
+      const endX = Math.round(h.x + h.w);
+      // If hazard width is close to 1 tile (<= 1.2x), draw cleanly scaled to fit exact width; otherwise tile seamlessly
+      if (h.w <= tileW * 1.2) {
+        ctx.drawImage(src, startX, dy, Math.round(h.w), dh);
+      } else {
+        let curX = startX;
+        while (curX < endX) {
+          const rem = endX - curX;
+          const dw = Math.min(tileW, rem);
+          const srcW = (dw / tileW) * sw;
+          ctx.drawImage(src, 0, 0, srcW, sh, curX, dy, dw, dh);
+          curX += dw;
+        }
+      }
+      return;
+    }
+
+    // Fallback procedural prickly woodland brambles (batched)
     const count = Math.max(3, Math.floor(h.w / 16));
     const step = h.w / count;
+    ctx.fillStyle = '#3b242a';
+    ctx.beginPath();
     for (let i = 0; i < count; i++) {
       const bx = h.x + i * step + step * 0.5;
-      ctx.fillStyle = '#3b242a';
-      ctx.beginPath();
       ctx.moveTo(bx - step * 0.55, h.y + 2);
       ctx.lineTo(bx, h.y - 22 - (i % 2) * 5);
       ctx.lineTo(bx + step * 0.55, h.y + 2);
       ctx.closePath();
-      ctx.fill();
-
-      // Thorny highlight
-      ctx.fillStyle = '#9c3c4c';
-      ctx.beginPath();
-      ctx.arc(bx, h.y - 12, 2.5, 0, Math.PI * 2);
-      ctx.fill();
     }
+    ctx.fill();
+
+    ctx.fillStyle = '#9c3c4c';
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      const bx = h.x + i * step + step * 0.5;
+      ctx.moveTo(bx + 2.5, h.y - 12);
+      ctx.arc(bx, h.y - 12, 2.5, 0, Math.PI * 2);
+    }
+    ctx.fill();
   }
 
   function drawCheckpoint(cp) {
@@ -2354,13 +3061,7 @@
       const dw = ov.sprite.drawW || 52;
       const dh = ov.sprite.drawH || 64;
       if (cp.active) {
-        const glow = ctx.createRadialGradient(cp.x, cp.y - dh * 0.65, 4, cp.x, cp.y - dh * 0.65, 48);
-        glow.addColorStop(0, 'rgba(255, 220, 110, 0.72)');
-        glow.addColorStop(1, 'rgba(255, 190, 80, 0)');
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(cp.x, cp.y - dh * 0.65, 48, 0, Math.PI * 2);
-        ctx.fill();
+        drawGlow(ctx, cp.x, cp.y - dh * 0.65, 48, 'rgba(255, 220, 110, 0.72)', 1);
       }
       drawCustomSprite(ctx, ov, {
         x: cp.x - dw / 2,
@@ -2375,7 +3076,25 @@
     }
     const x = cp.x;
     const y = cp.y;
-    // Wooden lantern post
+    if (LANTERN_SPRITE.loaded) {
+      const dw = LANTERN_SPRITE.drawW;
+      const dh = LANTERN_SPRITE.drawH;
+      const drawX = Math.round(x - dw * 0.22);
+      const drawY = Math.round(y - dh + 2);
+      const lx = drawX + dw * 0.68;
+      const ly = drawY + dh * 0.28;
+      if (cp.active) {
+        const flicker = Math.sin(state.time * 10 + cp.x) * 2.5;
+        drawGlow(ctx, lx, ly, 46 + flicker, 'rgba(255, 220, 110, 0.78)', 1);
+      }
+      const src = cp.active
+        ? (LANTERN_SPRITE.bitmap || LANTERN_SPRITE.img)
+        : (LANTERN_SPRITE.unlitBitmap || LANTERN_SPRITE.bitmap || LANTERN_SPRITE.img);
+      ctx.drawImage(src, drawX, drawY, dw, dh);
+      return;
+    }
+
+    // Fallback procedural lantern post while image loads
     ctx.fillStyle = '#5c3c24';
     ctx.fillRect(x - 4, y - 62, 8, 62);
     ctx.fillRect(x - 4, y - 62, 22, 6);
@@ -2384,13 +3103,7 @@
     const ly = y - 46;
 
     if (cp.active) {
-      const glow = ctx.createRadialGradient(lx, ly, 4, lx, ly, 44);
-      glow.addColorStop(0, 'rgba(255, 220, 110, 0.72)');
-      glow.addColorStop(1, 'rgba(255, 190, 80, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(lx, ly, 44, 0, Math.PI * 2);
-      ctx.fill();
+      drawGlow(ctx, lx, ly, 44, 'rgba(255, 220, 110, 0.72)', 1);
     }
 
     // Lantern housing
@@ -2475,14 +3188,8 @@
     ctx.save();
     ctx.translate(st.x, y);
 
-    // Soft golden aura
-    const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 24);
-    glow.addColorStop(0, 'rgba(255, 232, 128, 0.72)');
-    glow.addColorStop(1, 'rgba(255, 232, 128, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 24, 0, Math.PI * 2);
-    ctx.fill();
+    // Soft golden aura (pre-baked glow)
+    drawGlow(ctx, 0, 0, 24, 'rgba(255, 232, 128, 0.72)', 1);
 
     // 5-point golden marshmallow star
     ctx.rotate(Math.sin(state.time * 2 + st.bob) * 0.16);
@@ -2592,77 +3299,100 @@
 
     // Cozy A-frame canvas tent
     ctx.save();
-    ctx.translate(x + 28, y);
+    ctx.translate(x + 34, y);
 
     // Tent shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
     ctx.beginPath();
-    ctx.ellipse(0, 2, 62, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 2, 72, 7, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tent main canvas
-    ctx.fillStyle = '#e69b3a';
-    ctx.beginPath();
-    ctx.moveTo(-54, 0);
-    ctx.lineTo(0, -82);
-    ctx.lineTo(54, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#6b4218';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
+    if (TENT_SPRITE.loaded) {
+      const src = TENT_SPRITE.bitmap || TENT_SPRITE.img;
+      // Flat horizontal bottom sits flush on the grass baseline
+      ctx.drawImage(
+        src,
+        Math.round(-TENT_SPRITE.drawW / 2),
+        Math.round(-TENT_SPRITE.drawH + 2),
+        TENT_SPRITE.drawW,
+        TENT_SPRITE.drawH
+      );
+      ctx.restore();
+    } else {
+      // Fallback procedural tent while image loads
+      ctx.fillStyle = '#e69b3a';
+      ctx.beginPath();
+      ctx.moveTo(-54, 0);
+      ctx.lineTo(0, -82);
+      ctx.lineTo(54, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#6b4218';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
 
-    // Warm cream stripe
-    ctx.fillStyle = '#f5e2ba';
-    ctx.beginPath();
-    ctx.moveTo(-36, 0);
-    ctx.lineTo(0, -82);
-    ctx.lineTo(36, 0);
-    ctx.closePath();
-    ctx.fill();
+      ctx.fillStyle = '#f5e2ba';
+      ctx.beginPath();
+      ctx.moveTo(-36, 0);
+      ctx.lineTo(0, -82);
+      ctx.lineTo(36, 0);
+      ctx.closePath();
+      ctx.fill();
 
-    // Dark cozy entrance
-    ctx.fillStyle = '#2d231d';
-    ctx.beginPath();
-    ctx.moveTo(-18, 0);
-    ctx.lineTo(0, -48);
-    ctx.lineTo(18, 0);
-    ctx.closePath();
-    ctx.fill();
+      ctx.fillStyle = '#2d231d';
+      ctx.beginPath();
+      ctx.moveTo(-18, 0);
+      ctx.lineTo(0, -48);
+      ctx.lineTo(18, 0);
+      ctx.closePath();
+      ctx.fill();
 
-    // Little pennant flag on top
-    const wave = Math.sin(state.time * 5) * 3;
-    ctx.strokeStyle = '#5c3c24';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(0, -82);
-    ctx.lineTo(0, -104);
-    ctx.stroke();
+      const wave = Math.sin(state.time * 5) * 3;
+      ctx.strokeStyle = '#5c3c24';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -82);
+      ctx.lineTo(0, -104);
+      ctx.stroke();
 
-    ctx.fillStyle = '#d9483b';
-    ctx.beginPath();
-    ctx.moveTo(0, -104);
-    ctx.lineTo(24, -97 + wave);
-    ctx.lineTo(0, -90);
-    ctx.closePath();
-    ctx.fill();
+      ctx.fillStyle = '#d9483b';
+      ctx.beginPath();
+      ctx.moveTo(0, -104);
+      ctx.lineTo(24, -97 + wave);
+      ctx.lineTo(0, -90);
+      ctx.closePath();
+      ctx.fill();
 
-    ctx.restore();
+      ctx.restore();
+    }
 
-    // Crackling Campfire to the left of the tent
-    const fx = x - 48;
+    // Crackling Campfire to the left of the tent (clear of the left guy-line stake)
+    const fx = x - 86;
     const fy = y;
     const flicker = Math.sin(state.time * 16) * 2.5;
 
-    const fireGlow = ctx.createRadialGradient(fx, fy - 18, 5, fx, fy - 18, 65 + flicker * 2);
-    fireGlow.addColorStop(0, 'rgba(255, 190, 75, 0.58)');
-    fireGlow.addColorStop(1, 'rgba(255, 130, 40, 0)');
-    ctx.fillStyle = fireGlow;
-    ctx.beginPath();
-    ctx.arc(fx, fy - 18, 65 + flicker * 2, 0, Math.PI * 2);
-    ctx.fill();
+    drawGlow(ctx, fx, fy - 24, 56 + flicker * 2, 'rgba(255, 190, 75, 0.55)', 1);
 
-    // Stones & logs
+    if (CAMPFIRE_SPRITE.loaded) {
+      const col = Math.floor(state.time * 9) % CAMPFIRE_SPRITE.cols;
+      const src = CAMPFIRE_SPRITE.bitmap || CAMPFIRE_SPRITE.img;
+      const cw = CAMPFIRE_SPRITE.img.naturalWidth / CAMPFIRE_SPRITE.cols;
+      const ch = CAMPFIRE_SPRITE.img.naturalHeight;
+      ctx.drawImage(
+        src,
+        col * cw,
+        0,
+        cw,
+        ch,
+        Math.round(fx - CAMPFIRE_SPRITE.drawW / 2),
+        Math.round(fy - CAMPFIRE_SPRITE.drawH + 2),
+        CAMPFIRE_SPRITE.drawW,
+        CAMPFIRE_SPRITE.drawH
+      );
+      return;
+    }
+
+    // Fallback procedural campfire while image loads
     ctx.fillStyle = '#6b4528';
     ctx.fillRect(fx - 16, fy - 7, 32, 7);
     ctx.fillStyle = '#787e82';
@@ -2740,27 +3470,33 @@
     if (p.throwTimer > 0 && THROW_SPRITE.loaded) {
       const progress = 1 - p.throwTimer / p.throwDuration;
       const tCol = Math.min(THROW_SPRITE.cols - 1, Math.floor(progress * THROW_SPRITE.cols));
+      const src = THROW_SPRITE.baked ? THROW_SPRITE.baked.source : THROW_SPRITE.img;
+      const cw = THROW_SPRITE.baked ? THROW_SPRITE.baked.cellW : THROW_SPRITE.cellW;
+      const ch = THROW_SPRITE.baked ? THROW_SPRITE.baked.cellH : THROW_SPRITE.cellH;
       ctx.drawImage(
-        THROW_SPRITE.img,
-        tCol * THROW_SPRITE.cellW,
+        src,
+        tCol * cw,
         0,
-        THROW_SPRITE.cellW,
-        THROW_SPRITE.cellH,
-        -THROW_SPRITE.drawW / 2 - 2,
-        -THROW_SPRITE.drawH + 5 + idleBob,
+        cw,
+        ch,
+        Math.round(-THROW_SPRITE.drawW / 2 - 2),
+        Math.round(-THROW_SPRITE.drawH + 5 + idleBob),
         THROW_SPRITE.drawW,
         THROW_SPRITE.drawH
       );
     } else if (SPRITE.loaded) {
       // Shift slightly left (-4) so torso/feet align cleanly with hitbox center while backpack trails behind
+      const src = SPRITE.baked ? SPRITE.baked.source : SPRITE.img;
+      const cw = SPRITE.baked ? SPRITE.baked.cellW : SPRITE.cellW;
+      const ch = SPRITE.baked ? SPRITE.baked.cellH : SPRITE.cellH;
       ctx.drawImage(
-        SPRITE.img,
-        col * SPRITE.cellW,
-        row * SPRITE.cellH,
-        SPRITE.cellW,
-        SPRITE.cellH,
-        -SPRITE.drawW / 2 - 4,
-        -SPRITE.drawH + 4 + idleBob,
+        src,
+        col * cw,
+        row * ch,
+        cw,
+        ch,
+        Math.round(-SPRITE.drawW / 2 - 4),
+        Math.round(-SPRITE.drawH + 4 + idleBob),
         SPRITE.drawW,
         SPRITE.drawH
       );
@@ -2795,16 +3531,23 @@
     ctx.translate(ht.x, y);
     ctx.scale(pulse, pulse);
 
-    // Warm ruby glow
-    const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 22);
-    glow.addColorStop(0, 'rgba(255, 107, 122, 0.65)');
-    glow.addColorStop(1, 'rgba(255, 107, 122, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, Math.PI * 2);
-    ctx.fill();
+    // Warm ruby glow (pre-baked)
+    drawGlow(ctx, 0, 0, 22, 'rgba(255, 107, 122, 0.65)', 1);
 
-    // Heart shape
+    if (HEART_SPRITE.loaded) {
+      const src = HEART_SPRITE.bitmap || HEART_SPRITE.img;
+      ctx.drawImage(
+        src,
+        Math.round(-HEART_SPRITE.drawW / 2),
+        Math.round(-HEART_SPRITE.drawH / 2),
+        HEART_SPRITE.drawW,
+        HEART_SPRITE.drawH
+      );
+      ctx.restore();
+      return;
+    }
+
+    // Fallback procedural heart shape while image loads
     ctx.fillStyle = '#ef4f5e';
     ctx.strokeStyle = '#7d1b28';
     ctx.lineWidth = 2;
@@ -2857,28 +3600,42 @@
   }
 
   function drawAmbientAndParticles(theme) {
-    // Ambient floating leaves or fireflies
-    for (const a of state.ambient) {
-      if (theme.ambientType === 'firefly') {
+    // Ambient floating leaves or fireflies (viewport-culled!)
+    const left = currentViewLeft;
+    const right = currentViewRight;
+    if (theme.ambientType === 'firefly') {
+      ctx.fillStyle = '#fff08c';
+      for (const a of state.ambient) {
+        if (a.x < left || a.x > right) continue;
         const pulse = 0.4 + 0.6 * Math.sin(a.phase * 1.5);
-        ctx.fillStyle = `rgba(255, 240, 140, ${(pulse * 0.85).toFixed(2)})`;
+        ctx.globalAlpha = pulse * 0.85;
         ctx.beginPath();
         ctx.arc(a.x, a.y, a.size * 0.9, 0, Math.PI * 2);
         ctx.fill();
-      } else {
-        ctx.save();
-        ctx.translate(a.x, a.y);
-        ctx.rotate(a.phase);
-        ctx.fillStyle = theme.skyBot === '#f5b578' ? 'rgba(235, 130, 68, 0.72)' : 'rgba(130, 190, 95, 0.65)';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, a.size * 1.3, a.size * 0.6, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
+    } else {
+      // Batched diamond leaves (zero per-leaf save/restore/rotate/ellipse!)
+      ctx.fillStyle = theme.skyBot === '#f5b578' ? 'rgba(235, 130, 68, 0.72)' : 'rgba(130, 190, 95, 0.65)';
+      ctx.beginPath();
+      for (const a of state.ambient) {
+        if (a.x < left || a.x > right) continue;
+        const c = Math.cos(a.phase);
+        const s = Math.sin(a.phase);
+        const rx = a.size * 1.4;
+        const ry = a.size * 0.65;
+        ctx.moveTo(a.x + c * rx, a.y + s * rx);
+        ctx.lineTo(a.x - s * ry, a.y + c * ry);
+        ctx.lineTo(a.x - c * rx, a.y - s * rx);
+        ctx.lineTo(a.x + s * ry, a.y - c * ry);
+        ctx.closePath();
+      }
+      ctx.fill();
     }
 
-    // Burst particles
+    // Burst particles (viewport-culled)
     for (const pt of state.particles) {
+      if (pt.x < left || pt.x > right) continue;
       const alpha = Math.max(0, pt.life / pt.maxLife);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = pt.color;
@@ -2952,16 +3709,7 @@
         const cx = drawX + co.w / 2;
         const cy = drawY + co.h / 2;
         const r = Math.max(co.w, co.h) * 0.78;
-        ctx.save();
-        ctx.globalAlpha = 0.52;
-        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
-        g.addColorStop(0, co.cfg.glowColor || '#ffe270');
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        drawGlow(ctx, cx, cy, r, co.cfg.glowColor || '#ffe270', 0.52);
       }
     } else if (co.kind === 'bouncer') {
       if (co.bounceAnim > 0) {
@@ -2994,16 +3742,7 @@
         const cx = drawX + co.w / 2;
         const cy = drawY + co.h * 0.45;
         const r = Math.max(co.w, co.h) * 0.95;
-        ctx.save();
-        ctx.globalAlpha = 0.48;
-        const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-        g.addColorStop(0, co.cfg.glowColor || '#ffd873');
-        g.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        drawGlow(ctx, cx, cy, r, co.cfg.glowColor || '#ffd873', 0.48);
       }
     }
 
@@ -3056,8 +3795,68 @@
   }
 
   function renderCustomLayer(lvl, filterFn) {
+    const left = currentViewLeft;
+    const right = currentViewRight;
     for (const co of (lvl.customObjects || [])) {
+      if (co.x + co.w < left || co.x > right) continue;
       if (filterFn(co)) drawCustomObject(co);
+    }
+  }
+
+  function renderWorldEntities(lvl, theme, camX, includeDynamic) {
+    const left = camX - 120;
+    const right = camX + VIEW_W + 120;
+    currentViewLeft = left;
+    currentViewRight = right;
+
+    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer !== 'front');
+    for (const s of (lvl.signs || [])) {
+      if (s.x + 80 >= left && s.x - 80 <= right) drawSign(s);
+    }
+    for (const p of (lvl.platforms || [])) {
+      if (p.x + p.w >= left && p.x <= right) drawPlatform(p, theme);
+    }
+    for (const m of (lvl.movingPlatforms || [])) {
+      if (m.x + m.w >= left && m.x <= right) drawPlatform(m, theme);
+    }
+    renderCustomLayer(lvl, (co) => co.kind === 'platform');
+    for (const h of (lvl.hazards || [])) {
+      if (h.x + h.w >= left && h.x <= right) drawHazard(h);
+    }
+    renderCustomLayer(lvl, (co) => co.kind === 'hazard');
+    for (const m of (lvl.mushrooms || [])) {
+      if (m.x + 48 >= left && m.x - 48 <= right) drawMushroom(m);
+    }
+    renderCustomLayer(lvl, (co) => co.kind === 'bouncer');
+    for (const cp of (lvl.checkpoints || [])) {
+      if (cp.x + 64 >= left && cp.x - 64 <= right) drawCheckpoint(cp);
+    }
+    if (lvl.goal && lvl.goal.x + 140 >= left && lvl.goal.x - 140 <= right) {
+      drawCampsiteGoal(lvl.goal);
+    }
+
+    for (const c of (lvl.carrots || [])) {
+      if (!c.collected && c.x + 32 >= left && c.x - 32 <= right) drawCarrot(c);
+    }
+    for (const st of (lvl.stars || [])) {
+      if (!st.collected && st.x + 40 >= left && st.x - 40 <= right) drawStarMarshmallow(st);
+    }
+    for (const ht of (lvl.hearts || [])) {
+      if (!ht.collected && ht.x + 40 >= left && ht.x - 40 <= right) drawHeartPickup(ht);
+    }
+    renderCustomLayer(lvl, (co) => co.kind === 'collectible');
+    for (const e of (lvl.enemies || [])) {
+      if (e.x + e.w + 30 >= left && e.x - 30 <= right) drawEnemy(e);
+    }
+    renderCustomLayer(lvl, (co) => co.kind === 'enemy');
+
+    if (includeDynamic) {
+      drawPlayer();
+      drawProjectiles();
+    }
+    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer === 'front');
+    if (includeDynamic) {
+      drawAmbientAndParticles(theme);
     }
   }
 
@@ -3068,27 +3867,7 @@
 
     ctx.save();
     ctx.translate(Math.round(-camX), 0);
-
-    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer !== 'front');
-    for (const s of (lvl.signs || [])) drawSign(s);
-    for (const p of (lvl.platforms || [])) drawPlatform(p, theme);
-    for (const m of (lvl.movingPlatforms || [])) drawPlatform(m, theme);
-    renderCustomLayer(lvl, (co) => co.kind === 'platform');
-    for (const h of (lvl.hazards || [])) drawHazard(h);
-    renderCustomLayer(lvl, (co) => co.kind === 'hazard');
-    for (const m of (lvl.mushrooms || [])) drawMushroom(m);
-    renderCustomLayer(lvl, (co) => co.kind === 'bouncer');
-    for (const cp of (lvl.checkpoints || [])) drawCheckpoint(cp);
-    if (lvl.goal) drawCampsiteGoal(lvl.goal);
-
-    for (const c of (lvl.carrots || [])) drawCarrot(c);
-    for (const st of (lvl.stars || [])) drawStarMarshmallow(st);
-    for (const ht of (lvl.hearts || [])) drawHeartPickup(ht);
-    renderCustomLayer(lvl, (co) => co.kind === 'collectible');
-    for (const e of (lvl.enemies || [])) drawEnemy(e);
-    renderCustomLayer(lvl, (co) => co.kind === 'enemy');
-    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer === 'front');
-
+    renderWorldEntities(lvl, theme, camX, false);
     ctx.restore();
   }
 
@@ -3115,32 +3894,7 @@
 
     ctx.save();
     ctx.translate(Math.round(-state.cameraX + shakeX), Math.round(shakeY));
-
-    // World objects
-    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer !== 'front');
-    for (const s of lvl.signs) drawSign(s);
-    for (const p of lvl.platforms) drawPlatform(p, theme);
-    for (const m of lvl.movingPlatforms) drawPlatform(m, theme);
-    renderCustomLayer(lvl, (co) => co.kind === 'platform');
-    for (const h of lvl.hazards) drawHazard(h);
-    renderCustomLayer(lvl, (co) => co.kind === 'hazard');
-    for (const m of lvl.mushrooms) drawMushroom(m);
-    renderCustomLayer(lvl, (co) => co.kind === 'bouncer');
-    for (const cp of lvl.checkpoints) drawCheckpoint(cp);
-    drawCampsiteGoal(lvl.goal);
-
-    for (const c of lvl.carrots) drawCarrot(c);
-    for (const st of lvl.stars) drawStarMarshmallow(st);
-    for (const ht of lvl.hearts) drawHeartPickup(ht);
-    renderCustomLayer(lvl, (co) => co.kind === 'collectible');
-    for (const e of lvl.enemies) drawEnemy(e);
-    renderCustomLayer(lvl, (co) => co.kind === 'enemy');
-
-    drawPlayer();
-    drawProjectiles();
-    renderCustomLayer(lvl, (co) => co.kind === 'decoration' && co.cfg.layer === 'front');
-    drawAmbientAndParticles(theme);
-
+    renderWorldEntities(lvl, theme, state.cameraX, true);
     ctx.restore();
 
     drawBanner();
@@ -3161,6 +3915,10 @@
     getCustomImage,
     computeCustomSpriteFrame,
     drawCustomSprite,
+    drawGlow,
+    requestRender,
+    pokeEditor,
+    setEditorPaused,
     state,
     sfx,
     buildRuntimeLevel,
@@ -3175,6 +3933,7 @@
       loadLevelDef(def, true);
       state.mode = 'playing';
       hideOverlay();
+      ensureLoopRunning();
     },
     enterEditor(renderHook) {
       state.mode = 'editor';
@@ -3186,36 +3945,124 @@
       keys.jumpPressed = false;
       keys.throwPressed = false;
       hideOverlay();
+      pokeEditor();
     },
     exitEditor() {
       state.editorRenderHook = null;
       state.isPlaytesting = false;
       state.onExitPlaytest = null;
+      editorPaused = false;
       loadLevel(0, false);
       state.mode = 'playing';
       hideOverlay();
+      ensureLoopRunning();
     },
   };
 
   // =========================================================================
-  // Main Loop
+  // Main Loop (120Hz Dedup, Visibility Pause, Idle Overlay & Editor Throttling)
   // =========================================================================
-  let lastTime = performance.now();
-  let accum = 0;
-  const STEP = 1 / 60;
+  function requestRender() {
+    forceRender = true;
+    if (!loopInitialized) return;
+    if (!rafId && !document.hidden) {
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(frame);
+    }
+  }
+
+  function ensureLoopRunning() {
+    forceRender = true;
+    if (!loopInitialized) return;
+    if (!rafId && !document.hidden) {
+      lastTime = performance.now();
+      accum = 0;
+      rafId = requestAnimationFrame(frame);
+    }
+  }
+
+  function pokeEditor() {
+    editorActiveUntil = performance.now() + 350;
+    forceRender = true;
+    if (!loopInitialized) return;
+    if (!rafId && !document.hidden && !editorPaused) {
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(frame);
+    }
+  }
+
+  function setEditorPaused(paused) {
+    editorPaused = !!paused;
+    if (editorPaused) {
+      if (rafId && state.mode === 'editor') {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else if (state.mode === 'editor') {
+      pokeEditor();
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    } else {
+      lastTime = performance.now();
+      accum = 0;
+      if (state.mode === 'playing' || (state.mode === 'editor' && !editorPaused)) {
+        ensureLoopRunning();
+      } else {
+        requestRender();
+      }
+    }
+  });
 
   function frame(now) {
-    const rawDt = Math.min(0.05, (now - lastTime) / 1000);
-    lastTime = now;
-    accum += rawDt;
+    rafId = 0;
+    if (document.hidden) return;
 
-    while (accum >= STEP) {
-      stepSimulation(STEP);
-      accum -= STEP;
+    const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+    lastTime = now;
+
+    if (state.mode === 'playing') {
+      accum += rawDt;
+      let stepped = false;
+      while (accum >= STEP) {
+        stepSimulation(STEP);
+        accum -= STEP;
+        stepped = true;
+      }
+      // On 120Hz ProMotion displays, only render when simulation actually advanced (cuts GPU work 50%!)
+      if (stepped || forceRender) {
+        forceRender = false;
+        render();
+      }
+      rafId = requestAnimationFrame(frame);
+      return;
     }
 
-    render();
-    requestAnimationFrame(frame);
+    if (state.mode === 'editor') {
+      if (editorPaused) return;
+      state.time += rawDt;
+      const isActive = now < editorActiveUntil;
+      const minInterval = isActive ? 16 : 85; // 60fps while interacting, ~12fps idle preview
+      if (forceRender || now - lastEditorRenderTime >= minInterval) {
+        forceRender = false;
+        lastEditorRenderTime = now;
+        render();
+      }
+      rafId = requestAnimationFrame(frame);
+      return;
+    }
+
+    // Overlay modes (title / level_clear / game_over / victory): render once, 0% CPU when idle!
+    if (forceRender) {
+      forceRender = false;
+      render();
+    }
   }
 
   // Load external campaign.json (author-editable game defaults)
@@ -3223,12 +4070,16 @@
     fetch('./data/campaign.json', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data) applyCampaignData(data);
+        if (data) {
+          applyCampaignData(data);
+          requestRender();
+        }
       })
       .catch(() => {
         // Fallback to inline LEVELS when opened directly via file://
       });
   }
 
-  requestAnimationFrame(frame);
+  loopInitialized = true;
+  requestRender();
 })();

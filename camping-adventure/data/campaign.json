@@ -31,6 +31,64 @@
         "stompable": true,
         "carrotDefeatable": true
       }
+    },
+    "star": {
+      "id": "builtin_star",
+      "name": "Golden Marshmallow",
+      "kind": "collectible",
+      "sprite": {
+        "src": "./assets/default-star.png",
+        "mode": "single",
+        "cols": 8,
+        "rows": 1,
+        "fps": 10,
+        "loopMode": "loop",
+        "idleRow": 0,
+        "actionRow": 0,
+        "frameCount": 0,
+        "defaultFacing": 1,
+        "drawW": 20,
+        "drawH": 24,
+        "tint": "#ffdf6b",
+        "icon": "⭐"
+      },
+      "config": {
+        "effect": "star",
+        "amount": 1,
+        "bobAmp": 8,
+        "bobSpeed": 1.9,
+        "glow": true,
+        "glowColor": "#ffffff"
+      }
+    },
+    "carrot": {
+      "id": "builtin_carrot",
+      "name": "Carrot",
+      "kind": "collectible",
+      "sprite": {
+        "src": "./assets/default-carrot.png",
+        "mode": "single",
+        "cols": 8,
+        "rows": 1,
+        "fps": 10,
+        "loopMode": "loop",
+        "idleRow": 0,
+        "actionRow": 0,
+        "frameCount": 0,
+        "defaultFacing": 1,
+        "drawW": 16,
+        "drawH": 32,
+        "tint": "#f27c24",
+        "icon": "🥕"
+      },
+      "config": {
+        "effect": "carrot",
+        "amount": 1,
+        "bobAmp": 5,
+        "bobSpeed": 3.8,
+        "glow": false,
+        "glowColor": "#ff9838"
+      }
     }
   },
   "customTypes": [],
