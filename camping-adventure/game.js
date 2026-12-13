@@ -304,6 +304,34 @@
   };
   IDLE_SPRITE.img.src = './assets/camper-idle.png';
 
+  const IDLE_ACTIONS_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    baked: null,
+    cellW: 304,
+    cellH: 340,
+    cols: 4,
+    rows: 2,
+    drawH: SPRITE.drawH, // 93px tall, exact match with SPRITE & IDLE_SPRITE
+    drawW: Math.round(SPRITE.drawH * (304 / 340)), // 83px wide
+  };
+  IDLE_ACTIONS_SPRITE.img.onload = () => {
+    IDLE_ACTIONS_SPRITE.loaded = true;
+    requestRender();
+    bakeSpritesheet(
+      IDLE_ACTIONS_SPRITE.img,
+      IDLE_ACTIONS_SPRITE.cols,
+      IDLE_ACTIONS_SPRITE.rows,
+      IDLE_ACTIONS_SPRITE.drawW,
+      IDLE_ACTIONS_SPRITE.drawH,
+      (res) => {
+        IDLE_ACTIONS_SPRITE.baked = res;
+        requestRender();
+      }
+    );
+  };
+  IDLE_ACTIONS_SPRITE.img.src = './assets/camper-idle-actions.png';
+
   const BRIDGE_SPRITE = {
     img: new Image(),
     loaded: false,
@@ -5193,6 +5221,7 @@
       jumpBuffer: 0,
       landTimer: 0,
       walkPhase: 0,
+      idleTime: 0,
       throwTimer: 0,
       throwDuration: 0.36,
       throwSpawned: false,
@@ -6524,6 +6553,12 @@
           life: 1.35,
         });
       }
+    }
+
+    if (p.grounded && p.landTimer <= 0 && p.throwTimer <= 0 && Math.abs(p.vx) <= 14 && !keys.left && !keys.right && !keys.jumpHeld) {
+      p.idleTime = (p.idleTime || 0) + dt;
+    } else {
+      p.idleTime = 0;
     }
 
     // Variable jump height (release jump early -> softer arc)
@@ -8395,8 +8430,8 @@
 
     if (CRUMBLE_BRIDGE_SPRITE.loaded) {
       const src = CRUMBLE_BRIDGE_SPRITE.bitmap || CRUMBLE_BRIDGE_SPRITE.img;
-      const dh = Math.max(cp.h + 12, 34);
-      ctx.drawImage(src, -4, -8, cp.w + 8, dh);
+      const dh = Math.max(cp.h + 8, 28);
+      ctx.drawImage(src, -3, -5, cp.w + 6, dh);
       ctx.restore();
       return;
     }
@@ -8432,10 +8467,12 @@
     ctx.save();
     const x = sw.x;
     const y = sw.y;
+    const bellX = x + Math.round(BELL_SWITCH_SPRITE.drawW * 0.442);
+    const bellY = y - Math.round(BELL_SWITCH_SPRITE.drawH * 0.412) + 2;
 
     // Glow when rung
     if (sw.active) {
-      drawGlow(ctx, x + 16, y - 40, 46, '#ffe078', 0.88);
+      drawGlow(ctx, bellX, bellY, 44, '#ffe078', 0.88);
     }
 
     const ov = getBuiltinSpriteOverride('bell');
@@ -8476,7 +8513,7 @@
         ctx.strokeStyle = `rgba(255, 224, 120, ${0.35 + pulse * 0.45})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(x + 22, y - 40, 17 + pulse * 4, 0, Math.PI * 2);
+        ctx.arc(bellX, bellY, 16 + pulse * 3.5, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
@@ -8551,18 +8588,49 @@
           ctx.restore();
         } else if (ROPE_BRIDGE_SPRITE.loaded) {
           const src = ROPE_BRIDGE_SPRITE.bitmap || ROPE_BRIDGE_SPRITE.img;
-          const sw = ROPE_BRIDGE_SPRITE.img.naturalWidth || 340;
-          const sh = ROPE_BRIDGE_SPRITE.img.naturalHeight || 103;
-          const dh = Math.max((g.h || 22) + 10, 32);
-          const dy = Math.round(g.y - 5);
-          const tileW = Math.max(48, Math.round(dh * (sw / sh)));
+          const sw = ROPE_BRIDGE_SPRITE.img.naturalWidth || 680;
+          const sh = ROPE_BRIDGE_SPRITE.img.naturalHeight || 70;
+          // 3-slice along braided rope-band seams (0.145 .. 0.855) matching bridge-sheet.png's flat side-profile
+          const sLeftW = Math.round(sw * 0.145);
+          const sRightX = Math.round(sw * 0.855);
+          const sRightW = sw - sRightX;
+          const sMidX = sLeftW;
+          const sMidW = sRightX - sLeftW;
+
+          const dh = Math.max((g.h || 22) + 4, 26);
+          const dy = Math.round(g.y - 2);
+          const scale = dh / sh;
+          const capL = Math.min(Math.round(sLeftW * scale), Math.floor(g.w * 0.42));
+          const capR = Math.min(Math.round(sRightW * scale), Math.floor(g.w * 0.42));
+          const dx = Math.round(g.x);
+          const dw = Math.round(g.w);
+
           ctx.save();
           ctx.beginPath();
-          ctx.rect(g.x, dy - 4, curW, dh + 8);
+          ctx.rect(dx, dy - 4, curW, dh + 8);
           ctx.clip();
-          for (let px = g.x; px < g.x + curW; px += tileW) {
-            ctx.drawImage(src, Math.round(px), dy, tileW, dh);
+
+          // Left cap
+          ctx.drawImage(src, 0, 0, sLeftW, sh, dx, dy, capL, dh);
+
+          // Seamlessly tiled middle rope segments
+          const midStart = dx + capL;
+          const midEnd = dx + dw - capR;
+          const midSpan = midEnd - midStart;
+          if (midSpan > 0) {
+            const tileW = Math.max(24, Math.round(sMidW * scale));
+            let curX = midStart;
+            while (curX < midEnd) {
+              const rem = midEnd - curX;
+              const drawTileW = Math.min(tileW, rem);
+              const srcTileW = (drawTileW / tileW) * sMidW;
+              ctx.drawImage(src, sMidX, 0, srcTileW, sh, curX, dy, drawTileW, dh);
+              curX += drawTileW;
+            }
           }
+
+          // Right cap
+          ctx.drawImage(src, sRightX, 0, sRightW, sh, midEnd, dy, capR, dh);
           ctx.restore();
         } else {
           ctx.fillStyle = '#d49a4a';
@@ -9065,6 +9133,41 @@
         Math.round(-THROW_SPRITE.drawH + 5 + idleBob),
         THROW_SPRITE.drawW,
         THROW_SPRITE.drawH
+      );
+    } else if (isIdle && IDLE_ACTIONS_SPRITE.loaded && ((p.idleTime >= 4.0 && p.idleTime < 6.8) || p.idleTime >= 9.0)) {
+      let aRow = 0;
+      let aCol = 0;
+      if (p.idleTime < 6.8) {
+        // Eating a carrot (row 0): raise -> bite -> chew -> bite -> chew -> happy crumbs smile
+        const et = p.idleTime - 4.0;
+        aRow = 0;
+        if (et < 0.45) aCol = 0;
+        else if (et < 0.95) aCol = 1;
+        else if (et < 1.45) aCol = 2;
+        else if (et < 1.90) aCol = 1;
+        else if (et < 2.35) aCol = 2;
+        else aCol = 3;
+      } else {
+        // Sitting down and resting (row 1): bend knees -> sit awake -> cozy nap breathing loop
+        const st = p.idleTime - 9.0;
+        aRow = 1;
+        if (st < 0.25) aCol = 0;
+        else if (st < 1.35) aCol = 1;
+        else aCol = Math.floor((st - 1.35) / 1.35) % 2 === 0 ? 2 : 3;
+      }
+      const src = IDLE_ACTIONS_SPRITE.baked ? IDLE_ACTIONS_SPRITE.baked.source : IDLE_ACTIONS_SPRITE.img;
+      const cw = IDLE_ACTIONS_SPRITE.baked ? IDLE_ACTIONS_SPRITE.baked.cellW : IDLE_ACTIONS_SPRITE.cellW;
+      const ch = IDLE_ACTIONS_SPRITE.baked ? IDLE_ACTIONS_SPRITE.baked.cellH : IDLE_ACTIONS_SPRITE.cellH;
+      ctx.drawImage(
+        src,
+        aCol * cw,
+        aRow * ch,
+        cw,
+        ch,
+        Math.round(-SPRITE.drawW / 2 - 4),
+        Math.round(-IDLE_ACTIONS_SPRITE.drawH + 4),
+        IDLE_ACTIONS_SPRITE.drawW,
+        IDLE_ACTIONS_SPRITE.drawH
       );
     } else if (isIdle && IDLE_SPRITE.loaded) {
       // Cozy organic idle: occasional happy blink (frame 1) + gentle breathing/carrot-bob cycle (0 -> 2 -> 3 -> 0)
