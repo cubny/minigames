@@ -131,16 +131,26 @@
     { id: 'select', label: 'Select', icon: '&#128070;', key: 'v' },
     { id: 'ground', label: 'Ground', icon: '&#129521;', key: '1' },
     { id: 'bridge', label: 'Bridge', icon: '&#129717;', key: '2' },
+    { id: 'crumble', label: 'Crumble', icon: '&#129717;', key: '' },
     { id: 'lift_h', label: 'Lift &#8596;', icon: '&#8596;', key: '3' },
     { id: 'lift_v', label: 'Lift &#8597;', icon: '&#8597;', key: '4' },
     { id: 'mushroom', label: 'Mushroom', icon: '&#127812;', key: '5' },
+    { id: 'wreath', label: 'Wreath', icon: '&#127807;', key: '' },
+    { id: 'wind', label: 'Wind', icon: '&#128168;', key: '' },
+    { id: 'bell', label: 'Bell', icon: '&#128276;', key: '' },
+    { id: 'gate_bridge', label: 'Gate', icon: '&#127753;', key: '' },
     { id: 'hazard', label: 'Bramble', icon: '&#127797;', key: '6' },
+    { id: 'pinecone', label: 'Pinecone', icon: '&#127792;', key: '' },
     { id: 'checkpoint', label: 'Lantern', icon: '&#127982;', key: '7' },
     { id: 'sign', label: 'Sign', icon: '&#129703;', key: '8' },
+    { id: 'story', label: 'Thought', icon: '&#128173;', key: '' },
     { id: 'carrot', label: 'Carrot', icon: '&#129365;', key: '9' },
     { id: 'star', label: 'Star', icon: '&#11088;', key: '0' },
     { id: 'heart', label: 'Heart', icon: '&#10084;', key: '' },
     { id: 'enemy', label: 'Hedgehog', icon: '&#129428;', key: '' },
+    { id: 'frog', label: 'Frog', icon: '&#128056;', key: '' },
+    { id: 'owl', label: 'Owl', icon: '&#129417;', key: '' },
+    { id: 'beetle', label: 'Beetle', icon: '&#129714;', key: '' },
     { id: 'spawn', label: 'Start', icon: '&#128681;', key: '' },
     { id: 'goal', label: 'Camp', icon: '&#9978;', key: '' },
     { id: 'eraser', label: 'Eraser', icon: '&#128465;', key: 'e' },
@@ -322,6 +332,13 @@
   }
 
   function ensureCourseCustomArrays(course) {
+    if (!Array.isArray(course.crumblePlatforms)) course.crumblePlatforms = [];
+    if (!Array.isArray(course.windZones)) course.windZones = [];
+    if (!Array.isArray(course.switches)) course.switches = [];
+    if (!Array.isArray(course.gates)) course.gates = [];
+    if (!Array.isArray(course.boostRings)) course.boostRings = [];
+    if (!Array.isArray(course.fallingHazards)) course.fallingHazards = [];
+    if (!Array.isArray(course.storyBeats)) course.storyBeats = [];
     if (!Array.isArray(course.customTypes)) course.customTypes = [];
     if (!Array.isArray(course.customObjects)) course.customObjects = [];
     if (!course.builtinOverrides || typeof course.builtinOverrides !== 'object') {
@@ -386,6 +403,13 @@
         { x: 2760, y: 440, w: 440, h: 140, style: 'ground' },
       ],
       movingPlatforms: [],
+      crumblePlatforms: [],
+      windZones: [],
+      switches: [],
+      gates: [],
+      boostRings: [],
+      fallingHazards: [],
+      storyBeats: [],
       mushrooms: [],
       hazards: [],
       checkpoints: [],
@@ -776,6 +800,43 @@
       removeNear(c.mushrooms, 32, -16);
       removeNear(c.checkpoints, 32, -32);
       removeNear(c.signs, 38, -32);
+      removeNear(c.boostRings || [], 38, 0);
+      removeNear(c.switches || [], 34, -36);
+      removeNear(c.fallingHazards || [], 26, 0);
+
+      for (let i = (c.storyBeats || []).length - 1; i >= 0; i--) {
+        const sb = c.storyBeats[i];
+        const sy = sb.y || 92;
+        if (Math.hypot(sb.x - wx, sy - wy) <= 28) {
+          c.storyBeats.splice(i, 1);
+          erased = true;
+        }
+      }
+
+      for (let i = (c.crumblePlatforms || []).length - 1; i >= 0; i--) {
+        const cp = c.crumblePlatforms[i];
+        if (wx >= cp.x - 6 && wx <= cp.x + cp.w + 6 && wy >= cp.y - 8 && wy <= cp.y + (cp.h || 24) + 8) {
+          c.crumblePlatforms.splice(i, 1);
+          erased = true;
+        }
+      }
+
+      for (let i = (c.gates || []).length - 1; i >= 0; i--) {
+        const g = c.gates[i];
+        if (wx >= g.x - 8 && wx <= g.x + g.w + 8 && wy >= g.y - 8 && wy <= g.y + (g.h || 22) + 8) {
+          c.gates.splice(i, 1);
+          erased = true;
+        }
+      }
+
+      for (let i = (c.windZones || []).length - 1; i >= 0; i--) {
+        const wz = c.windZones[i];
+        if (wx >= wz.x && wx <= wz.x + wz.w && wy >= wz.y && wy <= wz.y + wz.h) {
+          c.windZones.splice(i, 1);
+          erased = true;
+          break;
+        }
+      }
 
       for (let i = c.hazards.length - 1; i >= 0; i--) {
         const h = c.hazards[i];
@@ -883,6 +944,52 @@
         return { category: 'heart', index: i, bounds: { x: ht.x - 20, y: ht.y - 20, w: 40, h: 40 } };
       }
     }
+    for (let i = (c.boostRings || []).length - 1; i >= 0; i--) {
+      const r = c.boostRings[i];
+      const rad = r.radius || 34;
+      if (Math.hypot(r.x - wx, r.y - wy) <= rad + 8) {
+        return { category: 'wreath', index: i, bounds: { x: r.x - rad, y: r.y - rad, w: rad * 2, h: rad * 2 } };
+      }
+    }
+    for (let i = (c.switches || []).length - 1; i >= 0; i--) {
+      const sw = c.switches[i];
+      if (wx >= sw.x - 24 && wx <= sw.x + 32 && wy >= sw.y - 68 && wy <= sw.y + 4) {
+        return { category: 'bell', index: i, bounds: { x: sw.x - 18, y: sw.y - 66, w: 46, h: 66 } };
+      }
+    }
+    for (let i = (c.gates || []).length - 1; i >= 0; i--) {
+      const g = c.gates[i];
+      const gh = g.h || 22;
+      if (wx >= g.x - 6 && wx <= g.x + g.w + 6 && wy >= g.y - 6 && wy <= g.y + gh + 6) {
+        return { category: 'gate', index: i, bounds: { x: g.x, y: g.y, w: g.w, h: gh } };
+      }
+    }
+    for (let i = (c.crumblePlatforms || []).length - 1; i >= 0; i--) {
+      const cp = c.crumblePlatforms[i];
+      const ch = cp.h || 24;
+      if (wx >= cp.x - 6 && wx <= cp.x + cp.w + 6 && wy >= cp.y - 6 && wy <= cp.y + ch + 6) {
+        return { category: 'crumble', index: i, bounds: { x: cp.x, y: cp.y, w: cp.w, h: ch } };
+      }
+    }
+    for (let i = (c.fallingHazards || []).length - 1; i >= 0; i--) {
+      const f = c.fallingHazards[i];
+      if (Math.hypot(f.x - wx, f.y - wy) <= 24) {
+        return { category: 'pinecone', index: i, bounds: { x: f.x - 16, y: f.y - 20, w: 32, h: 38 } };
+      }
+    }
+    for (let i = (c.storyBeats || []).length - 1; i >= 0; i--) {
+      const sb = c.storyBeats[i];
+      const sy = sb.y || 92;
+      if (Math.hypot(sb.x - wx, sy - wy) <= 24) {
+        return { category: 'story', index: i, bounds: { x: sb.x - 20, y: sy - 20, w: 40, h: 40 } };
+      }
+    }
+    for (let i = (c.windZones || []).length - 1; i >= 0; i--) {
+      const wz = c.windZones[i];
+      if (wx >= wz.x && wx <= wz.x + wz.w && wy >= wz.y && wy <= wz.y + wz.h) {
+        return { category: 'wind', index: i, bounds: { x: wz.x, y: wz.y, w: wz.w, h: wz.h } };
+      }
+    }
     return null;
   }
 
@@ -900,6 +1007,13 @@
     if (category === 'carrot') return c.carrots[index] || null;
     if (category === 'star') return c.stars[index] || null;
     if (category === 'heart') return c.hearts[index] || null;
+    if (category === 'crumble') return (c.crumblePlatforms || [])[index] || null;
+    if (category === 'wind') return (c.windZones || [])[index] || null;
+    if (category === 'bell') return (c.switches || [])[index] || null;
+    if (category === 'gate') return (c.gates || [])[index] || null;
+    if (category === 'wreath') return (c.boostRings || [])[index] || null;
+    if (category === 'pinecone') return (c.fallingHazards || [])[index] || null;
+    if (category === 'story') return (c.storyBeats || [])[index] || null;
     return null;
   }
 
@@ -927,6 +1041,24 @@
         return { x: item.x - 20, y: item.y - 20, w: 40, h: 40 };
       case 'heart':
         return { x: item.x - 20, y: item.y - 20, w: 40, h: 40 };
+      case 'crumble':
+        return { x: item.x, y: item.y, w: item.w, h: item.h || 24 };
+      case 'wind':
+        return { x: item.x, y: item.y, w: item.w, h: item.h };
+      case 'bell':
+        return { x: item.x - 18, y: item.y - 66, w: 46, h: 66 };
+      case 'gate':
+        return { x: item.x, y: item.y, w: item.w, h: item.h || 22 };
+      case 'wreath': {
+        const rad = item.radius || 34;
+        return { x: item.x - rad, y: item.y - rad, w: rad * 2, h: rad * 2 };
+      }
+      case 'pinecone':
+        return { x: item.x - 16, y: item.y - 20, w: 32, h: 38 };
+      case 'story': {
+        const sy = item.y || 92;
+        return { x: item.x - 20, y: sy - 20, w: 40, h: 40 };
+      }
       default:
         return null;
     }
@@ -966,14 +1098,14 @@
     parent.appendChild(wrap);
   }
 
-  function addInspText(parent, label, val, placeholder, onChange) {
+  function addInspText(parent, label, val, placeholder, onChange, maxLen = 24) {
     const wrap = document.createElement('label');
     wrap.className = 'insp-field';
     wrap.innerHTML = `<span>${label}</span>`;
     const inp = document.createElement('input');
     inp.type = 'text';
     inp.className = 'ed-input';
-    inp.maxLength = 24;
+    inp.maxLength = maxLen;
     inp.placeholder = placeholder;
     inp.value = val || '';
     inp.addEventListener('change', () => {
@@ -981,6 +1113,28 @@
       onChange(inp.value);
     });
     wrap.appendChild(inp);
+    parent.appendChild(wrap);
+  }
+
+  function addInspSelect(parent, label, val, options, onChange) {
+    const wrap = document.createElement('label');
+    wrap.className = 'insp-field';
+    wrap.innerHTML = `<span>${label}</span>`;
+    const sel = document.createElement('select');
+    sel.className = 'ed-select';
+    for (const opt of options) {
+      const o = document.createElement('option');
+      o.value = opt.value;
+      o.textContent = opt.label;
+      if (opt.value === val) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.addEventListener('change', () => {
+      pushUndo();
+      onChange(sel.value);
+      renderInspector();
+    });
+    wrap.appendChild(sel);
     parent.appendChild(wrap);
   }
 
@@ -1111,11 +1265,30 @@
         item.power = v;
       });
     } else if (cat === 'enemy') {
-      dom.inspBadge.textContent = 'ENEMY';
-      dom.inspTitle.textContent = 'Hedgehog';
-      dom.inspEditType.classList.remove('hidden');
-      dom.inspEditType.innerHTML = '&#9998; Edit Default';
-      dom.inspEditType.onclick = () => openStudioForBuiltin('enemy');
+      const kindNames = {
+        hedgehog: 'Hedgehog',
+        hopper: 'Bramble Frog',
+        swooper: 'Pine Owl',
+        armored: 'Acorn Beetle',
+      };
+      const curKind = item.kind || 'hedgehog';
+      dom.inspBadge.textContent = 'CRITTER';
+      dom.inspTitle.textContent = kindNames[curKind] || 'Hedgehog';
+      if (curKind === 'hedgehog') {
+        dom.inspEditType.classList.remove('hidden');
+        dom.inspEditType.innerHTML = '&#9998; Edit Default';
+        dom.inspEditType.onclick = () => openStudioForBuiltin('enemy');
+      }
+      addInspSelect(dom.inspFields, 'Kind', curKind, [
+        { value: 'hedgehog', label: '🦔 Hedgehog' },
+        { value: 'hopper', label: '🐸 Bramble Frog' },
+        { value: 'swooper', label: '🦉 Pine Owl' },
+        { value: 'armored', label: '🪲 Acorn Beetle' },
+      ], (v) => {
+        item.kind = v;
+        if (v === 'hopper' && !item.hopPower) { item.hopPower = 400; item.hopInterval = 1.5; }
+        if (v === 'swooper' && !item.swoopAmp) { item.swoopAmp = 22; item.swoopSpeed = 2.8; }
+      });
       addInspNumber(dom.inspFields, 'Speed', item.speed || 74, 20, 220, 5, (v) => {
         item.speed = v;
       });
@@ -1125,6 +1298,15 @@
       addInspNumber(dom.inspFields, 'Max X', Math.round(item.maxX), 0, ed.course.width, 10, (v) => {
         item.maxX = v;
       });
+      if (curKind === 'hopper') {
+        addInspNumber(dom.inspFields, 'Hop', item.hopPower || 400, 220, 620, 20, (v) => {
+          item.hopPower = v;
+        });
+      } else if (curKind === 'swooper') {
+        addInspNumber(dom.inspFields, 'Swoop', item.swoopAmp || 22, 0, 80, 4, (v) => {
+          item.swoopAmp = v;
+        });
+      }
     } else if (cat === 'lift') {
       dom.inspBadge.textContent = 'LIFT';
       dom.inspTitle.textContent = 'Moving Lift';
@@ -1165,6 +1347,83 @@
       addInspNumber(dom.inspFields, 'Y', Math.round(item.y), 0, VIEW_H, 10, (v) => {
         item.y = v;
       });
+    } else if (cat === 'crumble') {
+      dom.inspBadge.textContent = 'CRUMBLE';
+      dom.inspTitle.textContent = 'Crumbling Bridge';
+      addInspNumber(dom.inspFields, 'Width', item.w || 120, 60, 320, 10, (v) => {
+        item.w = v;
+      });
+    } else if (cat === 'wind') {
+      dom.inspBadge.textContent = 'WIND';
+      dom.inspTitle.textContent = 'Wind Current';
+      addInspNumber(dom.inspFields, 'Width', item.w || 140, 60, 520, 10, (v) => {
+        item.w = v;
+      });
+      addInspNumber(dom.inspFields, 'Height', item.h || 300, 80, 480, 10, (v) => {
+        item.h = v;
+      });
+      addInspNumber(dom.inspFields, 'Wind X', item.fx || 0, -400, 400, 15, (v) => {
+        item.fx = v;
+      });
+      addInspNumber(dom.inspFields, 'Lift Y', item.fy !== undefined ? item.fy : -1540, -2200, 0, 40, (v) => {
+        item.fy = v;
+      });
+    } else if (cat === 'bell') {
+      dom.inspBadge.textContent = 'BELL';
+      dom.inspTitle.textContent = 'Signal Bell';
+      addInspText(dom.inspFields, 'Bell ID', item.id || 'b1', 'b1', (v) => {
+        item.id = (v || 'b1').trim();
+      }, 16);
+      addInspText(dom.inspFields, 'Banner', item.label || '', 'Bridge Lowered!', (v) => {
+        item.label = v;
+      }, 36);
+      addInspNumber(dom.inspFields, 'Timer (s)', item.duration || 0, 0, 30, 1, (v) => {
+        item.duration = Math.max(0, v);
+      });
+    } else if (cat === 'gate') {
+      dom.inspBadge.textContent = 'GATE';
+      dom.inspTitle.textContent = item.kind === 'door' ? 'Pine Gate' : 'Drawbridge';
+      addInspSelect(dom.inspFields, 'Kind', item.kind || 'bridge', [
+        { value: 'bridge', label: '🌉 Drawbridge' },
+        { value: 'door', label: '🚪 Pine Gate' },
+      ], (v) => {
+        item.kind = v;
+        if (v === 'door') { item.w = 26; item.h = 115; }
+        else { item.w = 220; item.h = 22; }
+      });
+      addInspText(dom.inspFields, 'Bell ID', item.switchId || 'b1', 'b1', (v) => {
+        item.switchId = (v || 'b1').trim();
+      }, 16);
+      addInspNumber(dom.inspFields, 'Width', item.w || 220, 20, 460, 10, (v) => {
+        item.w = v;
+      });
+      addInspNumber(dom.inspFields, 'Height', item.h || 22, 16, 260, 10, (v) => {
+        item.h = v;
+      });
+    } else if (cat === 'wreath') {
+      dom.inspBadge.textContent = 'WREATH';
+      dom.inspTitle.textContent = 'Firefly Wreath';
+      addInspNumber(dom.inspFields, 'Radius', item.radius || 34, 24, 56, 2, (v) => {
+        item.radius = v;
+      });
+      addInspNumber(dom.inspFields, 'Boost X', item.vx || 0, -450, 450, 15, (v) => {
+        item.vx = v;
+      });
+      addInspNumber(dom.inspFields, 'Boost Y', item.vy || -560, -860, -240, 20, (v) => {
+        item.vy = v;
+      });
+    } else if (cat === 'pinecone') {
+      dom.inspBadge.textContent = 'HAZARD';
+      dom.inspTitle.textContent = 'Shaking Pinecone';
+      addInspNumber(dom.inspFields, 'Trigger', item.triggerDist || 90, 40, 220, 10, (v) => {
+        item.triggerDist = v;
+      });
+    } else if (cat === 'story') {
+      dom.inspBadge.textContent = 'THOUGHT';
+      dom.inspTitle.textContent = 'Pip Thought Bubble';
+      addInspText(dom.inspFields, 'Text', item.text || '', 'Pip’s thought...', (v) => {
+        item.text = v;
+      }, 90);
     }
   }
 
@@ -1183,6 +1442,13 @@
     else if (category === 'carrot') c.carrots.splice(index, 1);
     else if (category === 'star') c.stars.splice(index, 1);
     else if (category === 'heart') c.hearts.splice(index, 1);
+    else if (category === 'crumble') c.crumblePlatforms.splice(index, 1);
+    else if (category === 'wind') c.windZones.splice(index, 1);
+    else if (category === 'bell') c.switches.splice(index, 1);
+    else if (category === 'gate') c.gates.splice(index, 1);
+    else if (category === 'wreath') c.boostRings.splice(index, 1);
+    else if (category === 'pinecone') c.fallingHazards.splice(index, 1);
+    else if (category === 'story') c.storyBeats.splice(index, 1);
     clearSelection();
     sfx.erase();
     showToast('Object removed');
@@ -1232,6 +1498,28 @@
     } else if (cat === 'heart') {
       c.hearts.push(copy);
       newIndex = c.hearts.length - 1;
+    } else if (cat === 'crumble') {
+      c.crumblePlatforms.push(copy);
+      newIndex = c.crumblePlatforms.length - 1;
+    } else if (cat === 'wind') {
+      c.windZones.push(copy);
+      newIndex = c.windZones.length - 1;
+    } else if (cat === 'bell') {
+      copy.id = `b${c.switches.length + 1}`;
+      c.switches.push(copy);
+      newIndex = c.switches.length - 1;
+    } else if (cat === 'gate') {
+      c.gates.push(copy);
+      newIndex = c.gates.length - 1;
+    } else if (cat === 'wreath') {
+      c.boostRings.push(copy);
+      newIndex = c.boostRings.length - 1;
+    } else if (cat === 'pinecone') {
+      c.fallingHazards.push(copy);
+      newIndex = c.fallingHazards.length - 1;
+    } else if (cat === 'story') {
+      c.storyBeats.push(copy);
+      newIndex = c.storyBeats.length - 1;
     }
     ed.selected = { category: cat, index: newIndex, id: copy.id };
     renderInspector();
@@ -1325,6 +1613,51 @@
         sfx.place();
         break;
       }
+      case 'crumble': {
+        c.crumblePlatforms.push({ x: cellX, y: cellY, w: 120, h: 24 });
+        sfx.place();
+        break;
+      }
+      case 'wind': {
+        const wyTop = Math.max(40, cellY - 220);
+        c.windZones.push({ x: cellX, y: wyTop, w: 140, h: Math.min(340, VIEW_H - wyTop - 20), fx: 25, fy: -1560 });
+        sfx.place();
+        break;
+      }
+      case 'bell': {
+        const nextId = `b${c.switches.length + 1}`;
+        c.switches.push({ id: nextId, x: cellX + 20, y: cellY + GRID, label: 'Drawbridge Lowered!' });
+        sfx.place();
+        showToast(`Placed Signal Bell "${nextId}"`);
+        break;
+      }
+      case 'gate_bridge': {
+        const lastBell = c.switches.length ? c.switches[c.switches.length - 1].id : 'b1';
+        c.gates.push({ switchId: lastBell, x: cellX, y: cellY, w: 220, h: 22, kind: 'bridge' });
+        sfx.place();
+        showToast(`Linked Drawbridge to Bell "${lastBell}"`);
+        break;
+      }
+      case 'wreath': {
+        c.boostRings.push({ x: cellX + 20, y: cellY + 20, radius: 34, vx: 265, vy: -540 });
+        sfx.place();
+        break;
+      }
+      case 'pinecone': {
+        c.fallingHazards.push({ x: cellX + 20, y: cellY + 20, triggerDist: 90 });
+        sfx.place();
+        break;
+      }
+      case 'story': {
+        c.storyBeats.push({
+          x: cellX + 20,
+          y: cellY + 20,
+          text: 'What a nice trail! Let’s keep going!',
+        });
+        sfx.place();
+        showToast('Thought bubble placed — select to edit text');
+        break;
+      }
       case 'lift_h': {
         c.movingPlatforms.push({ x: cellX, y: cellY, w: 140, h: 24, dx: 200, dy: 0, speed: 1.4 });
         sfx.place();
@@ -1382,22 +1715,32 @@
         sfx.place();
         break;
       }
-      case 'enemy': {
+      case 'enemy':
+      case 'frog':
+      case 'owl':
+      case 'beetle': {
         const ex = cellX;
-        const ey = cellY + GRID;
+        const ey = ed.tool === 'owl' ? cellY + 20 : cellY + GRID;
         const ov = c.builtinOverrides && c.builtinOverrides.enemy;
         const defRange = (ov && ov.config && Number(ov.config.patrolRange)) || 220;
         const defSpeed = (ov && ov.config && Number(ov.config.speed)) || 74;
         let minX = Math.max(20, ex - defRange * 0.45);
         let maxX = Math.min(c.width - 20, ex + defRange * 0.55);
-        for (const p of c.platforms) {
-          if (Math.abs(p.y - ey) <= 12 && ex >= p.x && ex <= p.x + p.w) {
-            minX = Math.max(p.x + 8, ex - defRange * 0.45);
-            maxX = Math.min(p.x + p.w - 8, ex + defRange * 0.55);
-            break;
+        if (ed.tool !== 'owl') {
+          for (const p of c.platforms) {
+            if (Math.abs(p.y - ey) <= 12 && ex >= p.x && ex <= p.x + p.w) {
+              minX = Math.max(p.x + 8, ex - defRange * 0.45);
+              maxX = Math.min(p.x + p.w - 8, ex + defRange * 0.55);
+              break;
+            }
           }
         }
-        c.enemies.push({ x: ex, y: ey, minX, maxX, speed: defSpeed });
+        const kindMap = { enemy: 'hedgehog', frog: 'hopper', owl: 'swooper', beetle: 'armored' };
+        const kind = kindMap[ed.tool] || 'hedgehog';
+        const entry = { x: ex, y: ey, minX, maxX, speed: defSpeed, kind };
+        if (kind === 'hopper') { entry.hopPower = 400; entry.hopInterval = 1.5; }
+        if (kind === 'swooper') { entry.swoopAmp = 22; entry.swoopSpeed = 2.8; }
+        c.enemies.push(entry);
         sfx.place();
         break;
       }
@@ -1471,7 +1814,7 @@
         ed.draggingSelected = true;
         ed.dragPushedUndo = false;
         ed.dragOffsetX = pos.wx - item.x;
-        ed.dragOffsetY = pos.wy - item.y;
+        ed.dragOffsetY = pos.wy - (item.y !== undefined ? item.y : 92);
         updateCanvasCursor();
         sfx.uiClick();
       }
@@ -1714,6 +2057,47 @@
       ctx.restore();
     }
 
+    // 4b. Signal Bell -> Gate link lines & Story Beat markers
+    const bellById = new Map();
+    for (const sw of (c.switches || [])) bellById.set(sw.id, sw);
+    for (const g of (c.gates || [])) {
+      const sw = bellById.get(g.switchId);
+      if (!sw) continue;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 224, 120, 0.75)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(sw.x + 12, sw.y - 44);
+      ctx.lineTo(g.x + g.w * 0.5, g.y + (g.h || 22) * 0.5);
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (const sb of (c.storyBeats || [])) {
+      const sy = sb.y || 92;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(242, 184, 87, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 5]);
+      ctx.beginPath();
+      ctx.moveTo(sb.x, sy + 18);
+      ctx.lineTo(sb.x, VIEW_H - 10);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(22, 34, 26, 0.9)';
+      ctx.strokeStyle = '#f2b857';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sb.x, sy, 18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '16px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('💭', sb.x, sy + 1);
+      ctx.restore();
+    }
+
     // 5. Playtest breadcrumb trail
     if (state.playtestTrail && state.playtestTrail.length) {
       for (let i = 0; i < state.playtestTrail.length; i++) {
@@ -1794,10 +2178,24 @@
           ctx.strokeStyle = 'rgba(255, 224, 128, 0.9)';
         }
         ctx.lineWidth = 2;
-        const pw = ed.tool === 'lift_h' ? 140 : ed.tool === 'lift_v' ? 130 : ed.tool === 'hazard' ? 66 : GRID;
-        const ph = ed.tool === 'bridge' || ed.tool === 'lift_h' || ed.tool === 'lift_v' ? 24 : GRID;
-        ctx.fillRect(cellX, cellY, pw, ph);
-        ctx.strokeRect(cellX, cellY, pw, ph);
+        const pw =
+          ed.tool === 'lift_h' || ed.tool === 'wind' ? 140
+            : ed.tool === 'lift_v' ? 130
+              : ed.tool === 'crumble' ? 120
+                : ed.tool === 'gate_bridge' ? 220
+                  : ed.tool === 'wreath' ? 68
+                    : ed.tool === 'hazard' ? 66
+                      : GRID;
+        const ph =
+          ed.tool === 'bridge' || ed.tool === 'crumble' || ed.tool === 'lift_h' || ed.tool === 'lift_v' ? 24
+            : ed.tool === 'gate_bridge' ? 22
+              : ed.tool === 'wind' ? 260
+                : ed.tool === 'wreath' ? 68
+                  : GRID;
+        const gxDraw = ed.tool === 'wreath' ? cellX + 20 - 34 : cellX;
+        const gyDraw = ed.tool === 'wind' ? Math.max(40, cellY - 220) : ed.tool === 'wreath' ? cellY + 20 - 34 : cellY;
+        ctx.fillRect(gxDraw, gyDraw, pw, ph);
+        ctx.strokeRect(gxDraw, gyDraw, pw, ph);
       }
       ctx.restore();
     }

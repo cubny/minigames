@@ -1423,5 +1423,228 @@ kbd {
   background: rgba(107, 212, 105, 0.14);
 }
 
+/* =========================================================================
+   Story Quote & Expedition Map Modal
+   ========================================================================= */
+.overlay-story {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--amber);
+  border-radius: 0 10px 10px 0;
+  background: rgba(242, 166, 73, 0.11);
+  color: #f9e8c8;
+  font-style: italic;
+  font-size: 0.88rem;
+  line-height: 1.48;
+  text-align: left;
+}
+
+.overlay-story.hidden {
+  display: none;
+}
+
+.trails-btn {
+  background: rgba(77, 124, 88, 0.32);
+  border-color: rgba(128, 196, 140, 0.48);
+}
+
+.trails-btn:hover {
+  background: rgba(77, 124, 88, 0.52);
+}
+
+.trails-card {
+  width: min(880px, 98%);
+  height: min(510px, 95%);
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 12px 16px;
+  gap: 8px;
+}
+
+.trails-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+
+.trails-header .overlay-badge {
+  margin-bottom: 3px;
+}
+
+.trails-header h2 {
+  margin: 0 0 2px;
+  font-size: 1.2rem;
+}
+
+.trails-summary {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.trails-map-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1.5px solid rgba(242, 196, 122, 0.32);
+  background: #172721;
+  box-shadow: inset 0 0 34px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.trails-map-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.map-node .node-ring {
+  transition: transform 0.16s ease, filter 0.16s ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.map-node:hover .node-ring,
+.map-node.selected .node-ring {
+  transform: scale(1.16);
+  filter: drop-shadow(0 0 8px rgba(242, 184, 87, 0.72));
+}
+
+.map-node.locked {
+  cursor: not-allowed;
+}
+
+.map-node.locked:hover .node-ring {
+  transform: scale(1.04);
+  filter: none;
+}
+
+.map-node.shake {
+  animation: mapNodeShake 0.34s ease;
+}
+
+@keyframes mapNodeShake {
+  0%, 100% { transform: translateX(0); }
+  22% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  78% { transform: translateX(-2px); }
+}
+
+.map-pulse-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mapBeaconPulse 1.9s ease-out infinite;
+}
+
+@keyframes mapBeaconPulse {
+  0% { transform: scale(0.95); opacity: 0.85; }
+  75% { transform: scale(1.75); opacity: 0; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+
+.map-pip-marker {
+  animation: mapPipBob 1.6s ease-in-out infinite;
+}
+
+@keyframes mapPipBob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+.trails-map-inspector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(12, 19, 15, 0.72);
+  border: 1px solid var(--border-soft);
+}
+
+.map-insp-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.map-insp-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.map-insp-title {
+  font-size: 1rem;
+  color: var(--cream);
+}
+
+.map-insp-sub {
+  font-size: 0.8rem;
+  color: var(--cream-muted);
+}
+
+.map-insp-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.map-insp-stars {
+  font-size: 0.9rem;
+  letter-spacing: 1px;
+  color: #ffe270;
+}
+
+.map-insp-btn {
+  padding: 8px 16px;
+  font-size: 0.86rem;
+}
+
+.map-insp-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  filter: grayscale(0.5);
+}
+
+#hud-carrots.is-empty .pill-value {
+  color: #e87a6b;
+}
+
+#hud-carrots.pulse-empty {
+  animation: carrotEmptyShake 0.34s ease;
+  border-color: rgba(239, 90, 79, 0.75);
+}
+
+.touch-throw.is-empty {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
+@keyframes carrotEmptyShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  60% { transform: translateX(4px); }
+}
+
+
 
 
