@@ -284,6 +284,26 @@
   };
   THROW_SPRITE.img.src = './assets/camper-throw.png';
 
+  const IDLE_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    baked: null,
+    cellW: 264,
+    cellH: 340,
+    cols: 4,
+    drawW: 72,
+    drawH: Math.round(72 * (340 / 264)), // Exact match with SPRITE (camper-sheet.png)
+  };
+  IDLE_SPRITE.img.onload = () => {
+    IDLE_SPRITE.loaded = true;
+    requestRender();
+    bakeSpritesheet(IDLE_SPRITE.img, IDLE_SPRITE.cols, 1, IDLE_SPRITE.drawW, IDLE_SPRITE.drawH, (res) => {
+      IDLE_SPRITE.baked = res;
+      requestRender();
+    });
+  };
+  IDLE_SPRITE.img.src = './assets/camper-idle.png';
+
   const BRIDGE_SPRITE = {
     img: new Image(),
     loaded: false,
@@ -465,6 +485,104 @@
     }
   };
   HEART_SPRITE.img.src = './assets/heart.png';
+
+  function loadSimpleSprite(src, extra = {}) {
+    const entry = { img: new Image(), loaded: false, bitmap: null, ...extra };
+    entry.img.onload = () => {
+      entry.loaded = true;
+      requestRender();
+      if (typeof createImageBitmap === 'function') {
+        createImageBitmap(entry.img)
+          .then((bm) => {
+            entry.bitmap = bm;
+            requestRender();
+          })
+          .catch(() => {});
+      }
+      if (extra.unlitTint) {
+        bakeAtmosphericBackdrop(
+          entry.img,
+          extra.unlitTint,
+          (bm) => {
+            entry.unlitBitmap = bm;
+            requestRender();
+          }
+        );
+      }
+    };
+    entry.img.src = src;
+    return entry;
+  }
+
+  const FROG_SPRITE = loadSimpleSprite('./assets/enemy-frog-sheet.png', {
+    cols: 4,
+    drawW: 54,
+    drawH: Math.round(54 * (116 / 160)),
+  });
+  const OWL_SPRITE = loadSimpleSprite('./assets/enemy-owl-sheet.png', {
+    cols: 4,
+    drawW: 56,
+    drawH: Math.round(56 * (143 / 160)),
+  });
+  const BEETLE_SPRITE = loadSimpleSprite('./assets/enemy-beetle-sheet.png', {
+    cols: 4,
+    drawW: 50,
+    drawH: Math.round(50 * (148 / 160)),
+  });
+  const CRUMBLE_BRIDGE_SPRITE = loadSimpleSprite('./assets/crumble-bridge.png');
+  const ROPE_BRIDGE_SPRITE = loadSimpleSprite('./assets/rope-bridge.png');
+  const BELL_SWITCH_SPRITE = loadSimpleSprite('./assets/bell-switch.png', {
+    drawH: 76,
+    drawW: Math.round(76 * (144 / 200)),
+    unlitBitmap: null,
+    unlitTint: { filter: 'saturate(0.75) brightness(0.84)', washColor: '#3a4a58', washAlpha: 0.16, preserveAlpha: true },
+  });
+  const PINE_GATE_SPRITE = loadSimpleSprite('./assets/pine-gate.png');
+  const BOOST_RING_SPRITE = loadSimpleSprite('./assets/boost-ring.png');
+  const PINECONE_SPRITE = loadSimpleSprite('./assets/pinecone.png', {
+    drawH: 40,
+    drawW: Math.round(40 * (109 / 140)),
+  });
+  const THOUGHT_CLOUD_SPRITE = loadSimpleSprite('./assets/thought-cloud.png');
+  const THOUGHT_DOT_LG_SPRITE = loadSimpleSprite('./assets/thought-dot-lg.png');
+  const THOUGHT_DOT_SM_SPRITE = loadSimpleSprite('./assets/thought-dot-sm.png');
+
+  const WATER_SPRITE = {
+    img: new Image(),
+    loaded: false,
+    bitmap: null,
+    sunsetBitmap: null,
+    nightBitmap: null,
+  };
+  WATER_SPRITE.img.onload = () => {
+    WATER_SPRITE.loaded = true;
+    requestRender();
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(WATER_SPRITE.img)
+        .then((bm) => {
+          WATER_SPRITE.bitmap = bm;
+          requestRender();
+        })
+        .catch(() => {});
+    }
+    bakeAtmosphericBackdrop(
+      WATER_SPRITE.img,
+      { filter: 'saturate(0.92) brightness(0.95)', washColor: '#c97852', washAlpha: 0.24, preserveAlpha: true },
+      (bm) => {
+        WATER_SPRITE.sunsetBitmap = bm;
+        requestRender();
+      }
+    );
+    bakeAtmosphericBackdrop(
+      WATER_SPRITE.img,
+      { filter: 'saturate(0.76) brightness(0.68)', washColor: '#102442', washAlpha: 0.34, preserveAlpha: true },
+      (bm) => {
+        WATER_SPRITE.nightBitmap = bm;
+        requestRender();
+      }
+    );
+  };
+  WATER_SPRITE.img.src = './assets/water-stream.png';
 
   function loadGroundLayer(src) {
     const entry = { img: new Image(), loaded: false, bitmap: null, nightBitmap: null };
@@ -6849,33 +6967,49 @@
       }
       if (e.clinkTimer > 0) e.clinkTimer = Math.max(0, e.clinkTimer - dt);
 
-      e.x += e.dir * e.speed * dt;
-      if (e.x < e.minX) {
-        e.x = e.minX;
-        e.dir = 1;
-      } else if (e.x + e.w > e.maxX) {
-        e.x = e.maxX - e.w;
-        e.dir = -1;
-      }
-
       if (e.kind === 'hopper') {
-        if (e.y < e.baseY || e.vy < 0) {
+        const airborne = e.y < e.baseY || e.vy < 0;
+        if (airborne) {
+          // Frogs only travel horizontally while leaping through the air (no ground sliding!)
+          e.x += e.dir * (e.speed * 1.85) * dt;
+          if (e.x < e.minX) {
+            e.x = e.minX;
+            e.dir = 1;
+          } else if (e.x + e.w > e.maxX) {
+            e.x = e.maxX - e.w;
+            e.dir = -1;
+          }
           e.vy += GRAVITY * 0.78 * dt;
           e.y += e.vy * dt;
           if (e.y >= e.baseY) {
             e.y = e.baseY;
             e.vy = 0;
+            // Turn around on landing if we reached the patrol boundary
+            if (e.x <= e.minX + 2) e.dir = 1;
+            else if (e.x + e.w >= e.maxX - 2) e.dir = -1;
           }
         } else {
           e.hopTimer -= dt;
           if (e.hopTimer <= 0) {
+            if (e.x <= e.minX + 2) e.dir = 1;
+            else if (e.x + e.w >= e.maxX - 2) e.dir = -1;
             e.vy = -(Number(e.hopPower) || 410);
             e.hopTimer = Number(e.hopInterval) || 1.45;
           }
         }
-      } else if (e.kind === 'swooper') {
-        e.phase += dt * (Number(e.swoopSpeed) || 2.8);
-        e.y = e.baseY + Math.sin(e.phase) * (Number(e.swoopAmp) || 24);
+      } else {
+        e.x += e.dir * e.speed * dt;
+        if (e.x < e.minX) {
+          e.x = e.minX;
+          e.dir = 1;
+        } else if (e.x + e.w > e.maxX) {
+          e.x = e.maxX - e.w;
+          e.dir = -1;
+        }
+        if (e.kind === 'swooper') {
+          e.phase += dt * (Number(e.swoopSpeed) || 2.8);
+          e.y = e.baseY + Math.sin(e.phase) * (Number(e.swoopAmp) || 24);
+        }
       }
 
       const eb = { x: e.x + 3, y: e.y - e.h + 4, w: e.w - 6, h: e.h - 4 };
@@ -7240,6 +7374,35 @@
   }
 
   function drawStreamWater(theme, camX) {
+    if (WATER_SPRITE.loaded) {
+      const src = theme.key === 'night'
+        ? (WATER_SPRITE.nightBitmap || WATER_SPRITE.bitmap || WATER_SPRITE.img)
+        : theme.key === 'sunset'
+          ? (WATER_SPRITE.sunsetBitmap || WATER_SPRITE.bitmap || WATER_SPRITE.img)
+          : (WATER_SPRITE.bitmap || WATER_SPRITE.img);
+      const sw = WATER_SPRITE.img.naturalWidth || 720;
+      const sh = WATER_SPRITE.img.naturalHeight || 131;
+      const dh = 54;
+      const tileW = Math.round(dh * (sw / sh));
+      const waterY = Math.round(VIEW_H - 48 + Math.sin(state.time * 2.1) * 1.4);
+      const pairW = tileW * 2;
+      const shift = camX * 0.85 + state.time * 26;
+      const startX = -((shift % pairW + pairW) % pairW);
+      let idx = 0;
+      for (let x = Math.round(startX); x < VIEW_W + tileW; x += tileW, idx++) {
+        if (idx % 2 === 1) {
+          ctx.save();
+          ctx.translate(x + tileW, waterY);
+          ctx.scale(-1, 1);
+          ctx.drawImage(src, 0, 0, tileW, dh);
+          ctx.restore();
+        } else {
+          ctx.drawImage(src, x, waterY, tileW, dh);
+        }
+      }
+      return;
+    }
+
     const waterY = VIEW_H - 36;
     ctx.fillStyle = theme.water;
     ctx.fillRect(0, waterY, VIEW_W, 42);
@@ -7931,6 +8094,28 @@
   }
 
   function drawSpecialEnemy(e) {
+    const ovKey = e.kind === 'hopper' ? 'frog' : e.kind === 'swooper' ? 'owl' : e.kind === 'armored' ? 'beetle' : null;
+    const ov = ovKey && getBuiltinSpriteOverride(ovKey);
+    if (ov) {
+      const dw = ov.sprite.drawW || 52;
+      const dh = ov.sprite.drawH || 46;
+      const cx = e.x + e.w / 2;
+      drawCustomSprite(ctx, ov, {
+        x: cx - dw / 2,
+        y: e.kind === 'swooper' ? e.y - 16 - dh / 2 : e.y - dh,
+        w: dw,
+        h: dh,
+        facing: e.dir || 1,
+        squashX: !e.alive ? 1.3 : (e.clinkTimer > 0 ? 1.08 : 1),
+        squashY: !e.alive ? 0.35 : (e.clinkTimer > 0 ? 0.92 : 1),
+        alpha: !e.alive ? Math.min(1, e.squishTimer * 2) : 1,
+        anchor: e.kind === 'swooper' ? 'center' : 'bottom',
+        useAction: e.kind === 'hopper' && (e.y < e.baseY - 2),
+        time: state.time + (e.minX || 0) * 0.01,
+      });
+      return;
+    }
+
     ctx.save();
     const cx = e.x + e.w / 2;
     const cy = e.y;
@@ -7943,6 +8128,31 @@
     }
 
     if (e.kind === 'hopper') {
+      if (FROG_SPRITE.loaded) {
+        const airborne = e.y < e.baseY - 2;
+        let col = 0;
+        if (airborne) {
+          col = e.vy < -40 ? 2 : 3;
+        } else if (e.hopTimer !== undefined && e.hopTimer < 0.28) {
+          col = 1;
+        }
+        const src = FROG_SPRITE.bitmap || FROG_SPRITE.img;
+        const cw = (FROG_SPRITE.img.naturalWidth || 640) / FROG_SPRITE.cols;
+        const ch = FROG_SPRITE.img.naturalHeight || 116;
+        ctx.drawImage(
+          src,
+          col * cw,
+          0,
+          cw,
+          ch,
+          Math.round(-FROG_SPRITE.drawW / 2),
+          Math.round(-FROG_SPRITE.drawH + 2),
+          FROG_SPRITE.drawW,
+          FROG_SPRITE.drawH
+        );
+        ctx.restore();
+        return;
+      }
       // Cozy Bramble Frog (forest green with amber spots)
       const airborne = e.y < e.baseY - 2;
       ctx.fillStyle = '#3b7d47';
@@ -7973,6 +8183,25 @@
       ctx.arc(9, -21, 1.8, 0, Math.PI * 2);
       ctx.fill();
     } else if (e.kind === 'swooper') {
+      if (OWL_SPRITE.loaded) {
+        const col = Math.floor(state.time * 9 + (e.phase || 0)) % OWL_SPRITE.cols;
+        const src = OWL_SPRITE.bitmap || OWL_SPRITE.img;
+        const cw = (OWL_SPRITE.img.naturalWidth || 640) / OWL_SPRITE.cols;
+        const ch = OWL_SPRITE.img.naturalHeight || 143;
+        ctx.drawImage(
+          src,
+          col * cw,
+          0,
+          cw,
+          ch,
+          Math.round(-OWL_SPRITE.drawW / 2),
+          Math.round(-16 - OWL_SPRITE.drawH / 2),
+          OWL_SPRITE.drawW,
+          OWL_SPRITE.drawH
+        );
+        ctx.restore();
+        return;
+      }
       // Grumpy Pine Owl (flapping wings)
       const flap = Math.sin(state.time * 13 + e.phase) * 9;
       // Wings
@@ -8019,6 +8248,29 @@
       ctx.beginPath();
       ctx.moveTo(3, -15); ctx.lineTo(8, -13); ctx.lineTo(3, -11); ctx.fill();
     } else if (e.kind === 'armored') {
+      if (BEETLE_SPRITE.loaded) {
+        const col = Math.floor(state.time * 10 + Math.abs(e.minX || 0) * 0.05) % BEETLE_SPRITE.cols;
+        const src = BEETLE_SPRITE.bitmap || BEETLE_SPRITE.img;
+        const cw = (BEETLE_SPRITE.img.naturalWidth || 640) / BEETLE_SPRITE.cols;
+        const ch = BEETLE_SPRITE.img.naturalHeight || 148;
+        if (e.clinkTimer > 0) {
+          drawGlow(ctx, 0, -24, 28, '#ffe79e', 0.8);
+          ctx.scale(1.08, 0.92);
+        }
+        ctx.drawImage(
+          src,
+          col * cw,
+          0,
+          cw,
+          ch,
+          Math.round(-BEETLE_SPRITE.drawW / 2),
+          Math.round(-BEETLE_SPRITE.drawH + 2),
+          BEETLE_SPRITE.drawW,
+          BEETLE_SPRITE.drawH
+        );
+        ctx.restore();
+        return;
+      }
       // Spiky Acorn Beetle (bronze helmet shell — throw carrot!)
       const step = Math.sin(state.time * 13) * 2.5;
       ctx.fillStyle = '#291e1a';
@@ -8126,6 +8378,29 @@
     const shakeY = cp.state === 'shaking' ? Math.cos(cp.shakePhase * 1.3) * 1.6 : 0;
     ctx.translate(Math.round(cp.x + shakeX), Math.round(cp.y + shakeY));
 
+    const ov = getBuiltinSpriteOverride('crumble');
+    if (ov) {
+      const dh = Math.max(cp.h + 10, ov.sprite.drawH || 34);
+      drawCustomSprite(ctx, ov, {
+        x: -3,
+        y: -6,
+        w: cp.w + 6,
+        h: dh,
+        anchor: 'center',
+        time: state.time,
+      });
+      ctx.restore();
+      return;
+    }
+
+    if (CRUMBLE_BRIDGE_SPRITE.loaded) {
+      const src = CRUMBLE_BRIDGE_SPRITE.bitmap || CRUMBLE_BRIDGE_SPRITE.img;
+      const dh = Math.max(cp.h + 12, 34);
+      ctx.drawImage(src, -4, -8, cp.w + 8, dh);
+      ctx.restore();
+      return;
+    }
+
     // Weathered cracked planks
     ctx.fillStyle = cp.state === 'shaking' ? '#9e6b44' : '#855c3c';
     roundRect(ctx, 0, 0, cp.w, cp.h, 6);
@@ -8158,16 +8433,61 @@
     const x = sw.x;
     const y = sw.y;
 
+    // Glow when rung
+    if (sw.active) {
+      drawGlow(ctx, x + 16, y - 40, 46, '#ffe078', 0.88);
+    }
+
+    const ov = getBuiltinSpriteOverride('bell');
+    if (ov) {
+      const dw = ov.sprite.drawW || 55;
+      const dh = ov.sprite.drawH || 76;
+      drawCustomSprite(ctx, ov, {
+        x: x - dw * 0.28,
+        y: y - dh + 2,
+        w: dw,
+        h: dh,
+        anchor: 'bottom',
+        useAction: !!sw.active,
+        time: state.time,
+      });
+      ctx.restore();
+      return;
+    }
+
+    if (BELL_SWITCH_SPRITE.loaded) {
+      const swing = Math.sin(sw.ringAnim * Math.PI * 5) * sw.ringAnim * 0.14;
+      ctx.save();
+      ctx.translate(x, y);
+      if (swing !== 0) ctx.rotate(swing);
+      const src = sw.active
+        ? (BELL_SWITCH_SPRITE.bitmap || BELL_SWITCH_SPRITE.img)
+        : (BELL_SWITCH_SPRITE.unlitBitmap || BELL_SWITCH_SPRITE.bitmap || BELL_SWITCH_SPRITE.img);
+      ctx.drawImage(
+        src,
+        Math.round(-BELL_SWITCH_SPRITE.drawW * 0.28),
+        Math.round(-BELL_SWITCH_SPRITE.drawH + 2),
+        BELL_SWITCH_SPRITE.drawW,
+        BELL_SWITCH_SPRITE.drawH
+      );
+      ctx.restore();
+      if (!sw.active) {
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.5);
+        ctx.strokeStyle = `rgba(255, 224, 120, ${0.35 + pulse * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x + 22, y - 40, 17 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+
     // Wooden bell post
     ctx.fillStyle = '#5c3c24';
     ctx.fillRect(x - 5, y - 64, 10, 64);
     ctx.fillStyle = '#734b2e';
     ctx.fillRect(x - 5, y - 64, 24, 8);
-
-    // Glow when rung
-    if (sw.active) {
-      drawGlow(ctx, x + 12, y - 44, 44, '#ffe078', 0.85);
-    }
 
     // Swinging Brass Acorn Bell
     const swing = Math.sin(sw.ringAnim * Math.PI * 5) * sw.ringAnim * 0.45;
@@ -8213,20 +8533,53 @@
 
       if (g.progress > 0.04) {
         const curW = Math.max(8, g.w * g.progress);
-        ctx.fillStyle = '#d49a4a';
-        roundRect(ctx, g.x, g.y, curW, g.h || 22, 5);
-        ctx.fill();
-        ctx.strokeStyle = '#4a2e16';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        // Golden rope lashings
-        ctx.strokeStyle = '#ffe285';
-        ctx.lineWidth = 2;
-        for (let px = g.x + 18; px < g.x + curW - 8; px += 24) {
+        const ovB = getBuiltinSpriteOverride('gate_bridge');
+        if (ovB) {
+          const dh = Math.max((g.h || 22) + 8, ovB.sprite.drawH || 32);
+          ctx.save();
           ctx.beginPath();
-          ctx.moveTo(px, g.y + 2);
-          ctx.lineTo(px, g.y + (g.h || 22) - 2);
+          ctx.rect(g.x, g.y - 8, curW, dh + 10);
+          ctx.clip();
+          drawCustomSprite(ctx, ovB, {
+            x: g.x,
+            y: g.y - 4,
+            w: g.w,
+            h: dh,
+            anchor: 'center',
+            time: state.time,
+          });
+          ctx.restore();
+        } else if (ROPE_BRIDGE_SPRITE.loaded) {
+          const src = ROPE_BRIDGE_SPRITE.bitmap || ROPE_BRIDGE_SPRITE.img;
+          const sw = ROPE_BRIDGE_SPRITE.img.naturalWidth || 340;
+          const sh = ROPE_BRIDGE_SPRITE.img.naturalHeight || 103;
+          const dh = Math.max((g.h || 22) + 10, 32);
+          const dy = Math.round(g.y - 5);
+          const tileW = Math.max(48, Math.round(dh * (sw / sh)));
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(g.x, dy - 4, curW, dh + 8);
+          ctx.clip();
+          for (let px = g.x; px < g.x + curW; px += tileW) {
+            ctx.drawImage(src, Math.round(px), dy, tileW, dh);
+          }
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#d49a4a';
+          roundRect(ctx, g.x, g.y, curW, g.h || 22, 5);
+          ctx.fill();
+          ctx.strokeStyle = '#4a2e16';
+          ctx.lineWidth = 2;
           ctx.stroke();
+          // Golden rope lashings
+          ctx.strokeStyle = '#ffe285';
+          ctx.lineWidth = 2;
+          for (let px = g.x + 18; px < g.x + curW - 8; px += 24) {
+            ctx.beginPath();
+            ctx.moveTo(px, g.y + 2);
+            ctx.lineTo(px, g.y + (g.h || 22) - 2);
+            ctx.stroke();
+          }
         }
       } else {
         // Dotted ghost preview showing where the bridge will extend
@@ -8241,18 +8594,47 @@
       const doorH = g.h * (1 - g.progress);
       if (doorH > 2) {
         const dy = g.y + (g.h - doorH);
-        ctx.fillStyle = '#6b472b';
-        roundRect(ctx, g.x, dy, g.w, doorH, 5);
-        ctx.fill();
-        ctx.strokeStyle = '#2e1c0f';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        // Golden emblem lock
-        if (doorH > 32) {
-          ctx.fillStyle = '#f2c15a';
+        const ovD = getBuiltinSpriteOverride('gate_door');
+        if (ovD) {
+          const dw = Math.max(g.w + 10, ovD.sprite.drawW || 40);
+          const dx = Math.round(g.x + g.w / 2 - dw / 2);
+          ctx.save();
           ctx.beginPath();
-          ctx.arc(g.x + g.w / 2, dy + doorH / 2, 6, 0, Math.PI * 2);
+          ctx.rect(dx, dy, dw, doorH);
+          ctx.clip();
+          drawCustomSprite(ctx, ovD, {
+            x: dx,
+            y: dy,
+            w: dw,
+            h: g.h,
+            anchor: 'bottom',
+            time: state.time,
+          });
+          ctx.restore();
+        } else if (PINE_GATE_SPRITE.loaded) {
+          const src = PINE_GATE_SPRITE.bitmap || PINE_GATE_SPRITE.img;
+          const dw = Math.max(g.w + 10, 40);
+          const dx = Math.round(g.x + g.w / 2 - dw / 2);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(dx, dy, dw, doorH);
+          ctx.clip();
+          ctx.drawImage(src, dx, dy, dw, g.h);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#6b472b';
+          roundRect(ctx, g.x, dy, g.w, doorH, 5);
           ctx.fill();
+          ctx.strokeStyle = '#2e1c0f';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          // Golden emblem lock
+          if (doorH > 32) {
+            ctx.fillStyle = '#f2c15a';
+            ctx.beginPath();
+            ctx.arc(g.x + g.w / 2, dy + doorH / 2, 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
     }
@@ -8301,77 +8683,95 @@
     }
     ctx.restore();
 
-    // Organic hand-woven willow-vine wreath (2 intertwined wavy rings)
+    // Organic hand-woven willow-vine wreath
     ctx.save();
     ctx.globalAlpha *= readyAlpha;
-    const drawWavyVine = (rBase, amp, freq, phaseOff, color, width) => {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      const segs = 28;
-      for (let i = 0; i <= segs; i++) {
-        const a = (i / segs) * Math.PI * 2;
-        const rr = rBase + Math.sin(a * freq + phaseOff) * amp;
-        const vx = Math.cos(a) * rr;
-        const vy = Math.sin(a) * rr;
-        if (i === 0) ctx.moveTo(vx, vy);
-        else ctx.lineTo(vx, vy);
-      }
-      ctx.closePath();
-      ctx.stroke();
-    };
-
-    // Dark storybook outline -> warm bark -> braided lighter twig highlight
-    drawWavyVine(rad, 1.8, 5, 0.4, '#24180f', 7.2);
-    drawWavyVine(rad, 1.8, 5, 0.4, '#6b4a2e', 4.4);
-    drawWavyVine(rad - 0.6, 2.2, 4, 2.1, '#8c6642', 1.8);
-
-    // 5 stitched woodland leaves tucked around the vine wreath
-    const leafAngles = [-2.55, -1.25, -0.15, 1.15, 2.35];
-    for (let i = 0; i < leafAngles.length; i++) {
-      const a = leafAngles[i];
-      const lx = Math.cos(a) * rad;
-      const ly = Math.sin(a) * rad;
-      ctx.save();
-      ctx.translate(lx, ly);
-      ctx.rotate(a + Math.PI * 0.5 + (i % 2 === 0 ? 0.22 : -0.22));
-      ctx.fillStyle = i % 2 === 0 ? '#4d7d4a' : '#618f54';
-      ctx.strokeStyle = '#1f301e';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(-7, 0);
-      ctx.quadraticCurveTo(0, -6.5, 8, 0);
-      ctx.quadraticCurveTo(0, 6.5, -7, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      // Subtle center stitch vein
-      ctx.strokeStyle = 'rgba(225, 240, 200, 0.45)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-4, 0);
-      ctx.lineTo(4.5, 0);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 2 cozy little forest blossoms on the wreath
-    for (const ba of [-0.7, 1.75]) {
-      const bx = Math.cos(ba) * (rad + 1);
-      const by = Math.sin(ba) * (rad + 1);
-      ctx.fillStyle = '#f5e4b8';
-      ctx.strokeStyle = '#382616';
-      ctx.lineWidth = 1.2;
-      for (let p = 0; p < 4; p++) {
-        const pa = ba + (p * Math.PI) / 2;
+    const ovWreath = getBuiltinSpriteOverride('wreath');
+    if (ovWreath) {
+      const dw = ovWreath.sprite.drawW || Math.round(rad * 2.55);
+      const dh = ovWreath.sprite.drawH || Math.round(rad * 2.55);
+      drawCustomSprite(ctx, ovWreath, {
+        x: -dw / 2,
+        y: -dh / 2,
+        w: dw,
+        h: dh,
+        anchor: 'center',
+        time: state.time,
+      });
+    } else if (BOOST_RING_SPRITE.loaded) {
+      const src = BOOST_RING_SPRITE.bitmap || BOOST_RING_SPRITE.img;
+      const size = Math.round(rad * 2.55);
+      ctx.drawImage(src, Math.round(-size / 2), Math.round(-size / 2), size, size);
+    } else {
+      const drawWavyVine = (rBase, amp, freq, phaseOff, color, width) => {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
         ctx.beginPath();
-        ctx.arc(bx + Math.cos(pa) * 3.2, by + Math.sin(pa) * 3.2, 2.6, 0, Math.PI * 2);
+        const segs = 28;
+        for (let i = 0; i <= segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          const rr = rBase + Math.sin(a * freq + phaseOff) * amp;
+          const vx = Math.cos(a) * rr;
+          const vy = Math.sin(a) * rr;
+          if (i === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      };
+
+      // Dark storybook outline -> warm bark -> braided lighter twig highlight
+      drawWavyVine(rad, 1.8, 5, 0.4, '#24180f', 7.2);
+      drawWavyVine(rad, 1.8, 5, 0.4, '#6b4a2e', 4.4);
+      drawWavyVine(rad - 0.6, 2.2, 4, 2.1, '#8c6642', 1.8);
+
+      // 5 stitched woodland leaves tucked around the vine wreath
+      const leafAngles = [-2.55, -1.25, -0.15, 1.15, 2.35];
+      for (let i = 0; i < leafAngles.length; i++) {
+        const a = leafAngles[i];
+        const lx = Math.cos(a) * rad;
+        const ly = Math.sin(a) * rad;
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(a + Math.PI * 0.5 + (i % 2 === 0 ? 0.22 : -0.22));
+        ctx.fillStyle = i % 2 === 0 ? '#4d7d4a' : '#618f54';
+        ctx.strokeStyle = '#1f301e';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-7, 0);
+        ctx.quadraticCurveTo(0, -6.5, 8, 0);
+        ctx.quadraticCurveTo(0, 6.5, -7, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Subtle center stitch vein
+        ctx.strokeStyle = 'rgba(225, 240, 200, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-4, 0);
+        ctx.lineTo(4.5, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2 cozy little forest blossoms on the wreath
+      for (const ba of [-0.7, 1.75]) {
+        const bx = Math.cos(ba) * (rad + 1);
+        const by = Math.sin(ba) * (rad + 1);
+        ctx.fillStyle = '#f5e4b8';
+        ctx.strokeStyle = '#382616';
+        ctx.lineWidth = 1.2;
+        for (let p = 0; p < 4; p++) {
+          const pa = ba + (p * Math.PI) / 2;
+          ctx.beginPath();
+          ctx.arc(bx + Math.cos(pa) * 3.2, by + Math.sin(pa) * 3.2, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#e09a3a';
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = '#e09a3a';
-      ctx.beginPath();
-      ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
-      ctx.fill();
     }
     ctx.restore();
 
@@ -8421,23 +8821,46 @@
     }
 
     // Spiky mountain pinecone
-    ctx.fillStyle = '#6e4527';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 12, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#361e0f';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // Pinecone scales
-    ctx.strokeStyle = '#a36e42';
-    ctx.lineWidth = 1.6;
-    for (const sy of [-7, 0, 7]) {
+    const ovCone = getBuiltinSpriteOverride('pinecone');
+    if (ovCone) {
+      const dw = ovCone.sprite.drawW || 31;
+      const dh = ovCone.sprite.drawH || 40;
+      drawCustomSprite(ctx, ovCone, {
+        x: -dw / 2,
+        y: -dh / 2,
+        w: dw,
+        h: dh,
+        anchor: 'center',
+        time: state.time,
+      });
+    } else if (PINECONE_SPRITE.loaded) {
+      const src = PINECONE_SPRITE.bitmap || PINECONE_SPRITE.img;
+      ctx.drawImage(
+        src,
+        Math.round(-PINECONE_SPRITE.drawW / 2),
+        Math.round(-PINECONE_SPRITE.drawH / 2),
+        PINECONE_SPRITE.drawW,
+        PINECONE_SPRITE.drawH
+      );
+    } else {
+      ctx.fillStyle = '#6e4527';
       ctx.beginPath();
-      ctx.moveTo(-8, sy);
-      ctx.lineTo(0, sy + 4);
-      ctx.lineTo(8, sy);
+      ctx.ellipse(0, 0, 12, 16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#361e0f';
+      ctx.lineWidth = 2;
       ctx.stroke();
+
+      // Pinecone scales
+      ctx.strokeStyle = '#a36e42';
+      ctx.lineWidth = 1.6;
+      for (const sy of [-7, 0, 7]) {
+        ctx.beginPath();
+        ctx.moveTo(-8, sy);
+        ctx.lineTo(0, sy + 4);
+        ctx.lineTo(8, sy);
+        ctx.stroke();
+      }
     }
 
     // Exclamation telegraph when about to fall!
@@ -8622,7 +9045,8 @@
 
     ctx.save();
     ctx.translate(footX, footY);
-    const idleBob = p.grounded && Math.abs(p.vx) <= 14 ? Math.sin(state.time * 3.5) * 1.4 : 0;
+    const isIdle = p.grounded && p.landTimer <= 0 && Math.abs(p.vx) <= 14;
+    const idleBob = isIdle && !IDLE_SPRITE.loaded ? Math.sin(state.time * 3.5) * 1.4 : 0;
     ctx.scale(p.facing * p.squashX, p.squashY);
 
     if (p.throwTimer > 0 && THROW_SPRITE.loaded) {
@@ -8641,6 +9065,30 @@
         Math.round(-THROW_SPRITE.drawH + 5 + idleBob),
         THROW_SPRITE.drawW,
         THROW_SPRITE.drawH
+      );
+    } else if (isIdle && IDLE_SPRITE.loaded) {
+      // Cozy organic idle: occasional happy blink (frame 1) + gentle breathing/carrot-bob cycle (0 -> 2 -> 3 -> 0)
+      const blinkCycle = state.time % 3.6;
+      let iCol = 0;
+      if (blinkCycle > 2.4 && blinkCycle < 2.66) {
+        iCol = 1;
+      } else {
+        const seq = [0, 0, 2, 3, 2, 0];
+        iCol = seq[Math.floor(state.time * 1.35) % seq.length];
+      }
+      const src = IDLE_SPRITE.baked ? IDLE_SPRITE.baked.source : IDLE_SPRITE.img;
+      const cw = IDLE_SPRITE.baked ? IDLE_SPRITE.baked.cellW : IDLE_SPRITE.cellW;
+      const ch = IDLE_SPRITE.baked ? IDLE_SPRITE.baked.cellH : IDLE_SPRITE.cellH;
+      ctx.drawImage(
+        src,
+        iCol * cw,
+        0,
+        cw,
+        ch,
+        Math.round(-IDLE_SPRITE.drawW / 2 - 4),
+        Math.round(-IDLE_SPRITE.drawH + 4),
+        IDLE_SPRITE.drawW,
+        IDLE_SPRITE.drawH
       );
     } else if (SPRITE.loaded) {
       // Shift slightly left (-4) so torso/feet align cleanly with hitbox center while backpack trails behind
@@ -8858,10 +9306,10 @@
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = 'bold 13px "Trebuchet MS", sans-serif';
+    ctx.font = 'bold 12.5px "Trebuchet MS", sans-serif';
 
     // Word-wrap into up to 2 compact lines
-    const maxLineW = 210;
+    const maxLineW = 190;
     const words = String(sb.text || '').split(/\s+/).filter(Boolean);
     const lines = [];
     let cur = '';
@@ -8878,71 +9326,98 @@
     const displayLines = lines.slice(0, 2);
 
     const widest = Math.max(70, ...displayLines.map((l) => ctx.measureText(l).width));
-    const cloudW = widest + 34;
-    const cloudH = displayLines.length > 1 ? 48 : 34;
+    const useSprite = THOUGHT_CLOUD_SPRITE.loaded;
+    const cloudW = useSprite ? Math.max(widest + 58, 148) : (widest + 34);
+    const cloudH = useSprite
+      ? Math.max(displayLines.length > 1 ? 74 : 62, Math.round(cloudW * 0.36))
+      : (displayLines.length > 1 ? 48 : 34);
 
-    // Anchor above Pip's head in screen space, clamped cleanly inside viewport
+    // Anchor cleanly above Pip's hair tufts (sprite extends ~30px above hitbox top p.y)
     const pipScreenX = p.x + p.w * 0.5 - state.cameraX;
-    const pipHeadY = p.y - 14;
+    const pipHeadY = p.y - 34;
     const bob = Math.sin(state.time * 4.2) * 2.2;
-    const cx = Math.max(cloudW * 0.5 + 14, Math.min(VIEW_W - cloudW * 0.5 - 14, pipScreenX + p.facing * 14));
-    const cy = Math.max(cloudH * 0.5 + 16, Math.min(VIEW_H - cloudH * 0.5 - 40, pipHeadY - cloudH * 0.5 - 24 + bob));
+    const cx = Math.max(cloudW * 0.5 + 14, Math.min(VIEW_W - cloudW * 0.5 - 14, pipScreenX + p.facing * 20));
+    const cy = Math.max(cloudH * 0.5 + 14, Math.min(VIEW_H - cloudH * 0.5 - 40, pipHeadY - cloudH * 0.5 - 28 + bob));
 
-    // Trailing thought dots curving from above Pip's head up to the cloud
-    const dot1X = pipScreenX + (cx - pipScreenX) * 0.25;
+    // Trailing thought dots cleanly spaced in the gap between Pip's head and cloud bottom
+    const cloudBotY = cy + cloudH * 0.44;
+    const dot1X = pipScreenX + (cx - pipScreenX) * 0.22;
     const dot1Y = pipHeadY - 4;
-    const dot2X = pipScreenX + (cx - pipScreenX) * 0.58;
-    const dot2Y = pipHeadY - 14 + bob * 0.5;
+    const dot2X = pipScreenX + (cx - pipScreenX) * 0.54;
+    const dot2Y = (dot1Y + cloudBotY) * 0.5 + bob * 0.35;
 
-    ctx.fillStyle = '#fffaf0';
-    ctx.strokeStyle = '#2d241b';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(dot1X, dot1Y, 3.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    if (useSprite) {
+      if (THOUGHT_DOT_SM_SPRITE.loaded) {
+        const s1 = THOUGHT_DOT_SM_SPRITE.bitmap || THOUGHT_DOT_SM_SPRITE.img;
+        ctx.drawImage(s1, Math.round(dot1X - 5), Math.round(dot1Y - 5), 10, 10);
+      }
+      if (THOUGHT_DOT_LG_SPRITE.loaded) {
+        const s2 = THOUGHT_DOT_LG_SPRITE.bitmap || THOUGHT_DOT_LG_SPRITE.img;
+        ctx.drawImage(s2, Math.round(dot2X - 7.5), Math.round(dot2Y - 7.5), 15, 15);
+      }
 
-    ctx.beginPath();
-    ctx.arc(dot2X, dot2Y, 5.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+      ctx.translate(cx, cy);
+      ctx.scale(popScale, popScale);
 
-    // Fluffy scalloped thought cloud body
-    ctx.translate(cx, cy);
-    ctx.scale(popScale, popScale);
-
-    const hw = cloudW * 0.5;
-    const hh = cloudH * 0.5;
-    const puffs = [
-      { x: -hw + 14, y: 2, r: hh * 0.72 },
-      { x: -hw * 0.45, y: -hh * 0.36, r: hh * 0.82 },
-      { x: 0, y: -hh * 0.42, r: hh * 0.88 },
-      { x: hw * 0.45, y: -hh * 0.34, r: hh * 0.8 },
-      { x: hw - 14, y: 2, r: hh * 0.72 },
-      { x: hw * 0.42, y: hh * 0.34, r: hh * 0.72 },
-      { x: 0, y: hh * 0.36, r: hh * 0.76 },
-      { x: -hw * 0.42, y: hh * 0.34, r: hh * 0.72 },
-    ];
-
-    // Outer dark storybook outline pass
-    ctx.fillStyle = '#2d241b';
-    for (const pf of puffs) {
+      const cSrc = THOUGHT_CLOUD_SPRITE.bitmap || THOUGHT_CLOUD_SPRITE.img;
+      ctx.drawImage(
+        cSrc,
+        Math.round(-cloudW / 2),
+        Math.round(-cloudH / 2),
+        Math.round(cloudW),
+        Math.round(cloudH)
+      );
+    } else {
+      ctx.fillStyle = '#fffaf0';
+      ctx.strokeStyle = '#2d241b';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(pf.x, pf.y, pf.r + 2.2, 0, Math.PI * 2);
+      ctx.arc(dot1X, dot1Y, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(dot2X, dot2Y, 5.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Fluffy scalloped thought cloud body
+      ctx.translate(cx, cy);
+      ctx.scale(popScale, popScale);
+
+      const hw = cloudW * 0.5;
+      const hh = cloudH * 0.5;
+      const puffs = [
+        { x: -hw + 14, y: 2, r: hh * 0.72 },
+        { x: -hw * 0.45, y: -hh * 0.36, r: hh * 0.82 },
+        { x: 0, y: -hh * 0.42, r: hh * 0.88 },
+        { x: hw * 0.45, y: -hh * 0.34, r: hh * 0.8 },
+        { x: hw - 14, y: 2, r: hh * 0.72 },
+        { x: hw * 0.42, y: hh * 0.34, r: hh * 0.72 },
+        { x: 0, y: hh * 0.36, r: hh * 0.76 },
+        { x: -hw * 0.42, y: hh * 0.34, r: hh * 0.72 },
+      ];
+
+      // Outer dark storybook outline pass
+      ctx.fillStyle = '#2d241b';
+      for (const pf of puffs) {
+        ctx.beginPath();
+        ctx.arc(pf.x, pf.y, pf.r + 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      roundRect(ctx, -hw + 8, -hh + 2, cloudW - 16, cloudH - 4, hh * 0.6);
+      ctx.fill();
+
+      // Soft warm cream cloud fill pass
+      ctx.fillStyle = '#fffaf0';
+      for (const pf of puffs) {
+        ctx.beginPath();
+        ctx.arc(pf.x, pf.y, pf.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      roundRect(ctx, -hw + 10, -hh + 4, cloudW - 20, cloudH - 8, hh * 0.55);
       ctx.fill();
     }
-    roundRect(ctx, -hw + 8, -hh + 2, cloudW - 16, cloudH - 4, hh * 0.6);
-    ctx.fill();
-
-    // Soft warm cream cloud fill pass
-    ctx.fillStyle = '#fffaf0';
-    for (const pf of puffs) {
-      ctx.beginPath();
-      ctx.arc(pf.x, pf.y, pf.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    roundRect(ctx, -hw + 10, -hh + 4, cloudW - 20, cloudH - 8, hh * 0.55);
-    ctx.fill();
 
     // Crisp dark text inside thought cloud
     ctx.fillStyle = '#261e16';

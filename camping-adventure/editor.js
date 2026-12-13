@@ -125,6 +125,114 @@
       drawH: 24,
       defaults: { oneWay: true, moving: true, dx: 0, dy: -140, speed: 1.45 },
     },
+    frog: {
+      overrideKey: 'frog',
+      name: 'Bramble Frog',
+      kind: 'enemy',
+      icon: '🐸',
+      tint: '#3b7d47',
+      drawW: 54,
+      drawH: 39,
+      defaultSrc: './assets/enemy-frog-sheet.png',
+      defaultMode: 'spritesheet',
+      defaultCols: 4,
+      defaultFps: 8,
+      defaults: { movement: 'hop', speed: 62, patrolRange: 200, hopPower: 400, hopInterval: 1.5 },
+    },
+    owl: {
+      overrideKey: 'owl',
+      name: 'Pine Owl',
+      kind: 'enemy',
+      icon: '🦉',
+      tint: '#8a6248',
+      drawW: 56,
+      drawH: 50,
+      defaultSrc: './assets/enemy-owl-sheet.png',
+      defaultMode: 'spritesheet',
+      defaultCols: 4,
+      defaultFps: 9,
+      defaults: { movement: 'fly', speed: 84, patrolRange: 240 },
+    },
+    beetle: {
+      overrideKey: 'beetle',
+      name: 'Acorn Beetle',
+      kind: 'enemy',
+      icon: '🪲',
+      tint: '#b87638',
+      drawW: 50,
+      drawH: 46,
+      defaultSrc: './assets/enemy-beetle-sheet.png',
+      defaultMode: 'spritesheet',
+      defaultCols: 4,
+      defaultFps: 10,
+      defaults: { speed: 66, patrolRange: 200, stompable: false, carrotDefeatable: true },
+    },
+    crumble: {
+      overrideKey: 'crumble',
+      name: 'Crumbling Bridge',
+      kind: 'platform',
+      icon: '🪵',
+      tint: '#855c3c',
+      drawW: 120,
+      drawH: 34,
+      defaultSrc: './assets/crumble-bridge.png',
+      defaults: { oneWay: true },
+    },
+    wreath: {
+      overrideKey: 'wreath',
+      name: 'Firefly Wreath',
+      kind: 'decoration',
+      icon: '🌿',
+      tint: '#6b4a2e',
+      drawW: 86,
+      drawH: 86,
+      defaultSrc: './assets/boost-ring.png',
+      defaults: { layer: 'back', glow: true, glowColor: '#f5d27a' },
+    },
+    bell: {
+      overrideKey: 'bell',
+      name: 'Signal Bell',
+      kind: 'decoration',
+      icon: '🔔',
+      tint: '#c99342',
+      drawW: 55,
+      drawH: 76,
+      defaultSrc: './assets/bell-switch.png',
+      defaults: { layer: 'back', glow: true, glowColor: '#ffe078' },
+    },
+    gate_bridge: {
+      overrideKey: 'gate_bridge',
+      name: 'Golden Drawbridge',
+      kind: 'platform',
+      icon: '🌉',
+      tint: '#d49a4a',
+      drawW: 140,
+      drawH: 32,
+      defaultSrc: './assets/rope-bridge.png',
+      defaults: { oneWay: true },
+    },
+    gate_door: {
+      overrideKey: 'gate_door',
+      name: 'Pine Gate',
+      kind: 'decoration',
+      icon: '🚪',
+      tint: '#6b472b',
+      drawW: 40,
+      drawH: 115,
+      defaultSrc: './assets/pine-gate.png',
+      defaults: { layer: 'back' },
+    },
+    pinecone: {
+      overrideKey: 'pinecone',
+      name: 'Shaking Pinecone',
+      kind: 'hazard',
+      icon: '🌲',
+      tint: '#6e4527',
+      drawW: 31,
+      drawH: 40,
+      defaultSrc: './assets/pinecone.png',
+      defaults: {},
+    },
   };
 
   const TOOLS = [
@@ -1272,13 +1380,13 @@
         armored: 'Acorn Beetle',
       };
       const curKind = item.kind || 'hedgehog';
+      const enemyToolMap = { hedgehog: 'enemy', hopper: 'frog', swooper: 'owl', armored: 'beetle' };
+      const enemyToolId = enemyToolMap[curKind] || 'enemy';
       dom.inspBadge.textContent = 'CRITTER';
       dom.inspTitle.textContent = kindNames[curKind] || 'Hedgehog';
-      if (curKind === 'hedgehog') {
-        dom.inspEditType.classList.remove('hidden');
-        dom.inspEditType.innerHTML = '&#9998; Edit Default';
-        dom.inspEditType.onclick = () => openStudioForBuiltin('enemy');
-      }
+      dom.inspEditType.classList.remove('hidden');
+      dom.inspEditType.innerHTML = '&#9998; Edit Default';
+      dom.inspEditType.onclick = () => openStudioForBuiltin(enemyToolId);
       addInspSelect(dom.inspFields, 'Kind', curKind, [
         { value: 'hedgehog', label: '🦔 Hedgehog' },
         { value: 'hopper', label: '🐸 Bramble Frog' },
@@ -1350,6 +1458,9 @@
     } else if (cat === 'crumble') {
       dom.inspBadge.textContent = 'CRUMBLE';
       dom.inspTitle.textContent = 'Crumbling Bridge';
+      dom.inspEditType.classList.remove('hidden');
+      dom.inspEditType.innerHTML = '&#9998; Edit Default';
+      dom.inspEditType.onclick = () => openStudioForBuiltin('crumble');
       addInspNumber(dom.inspFields, 'Width', item.w || 120, 60, 320, 10, (v) => {
         item.w = v;
       });
@@ -1371,6 +1482,9 @@
     } else if (cat === 'bell') {
       dom.inspBadge.textContent = 'BELL';
       dom.inspTitle.textContent = 'Signal Bell';
+      dom.inspEditType.classList.remove('hidden');
+      dom.inspEditType.innerHTML = '&#9998; Edit Default';
+      dom.inspEditType.onclick = () => openStudioForBuiltin('bell');
       addInspText(dom.inspFields, 'Bell ID', item.id || 'b1', 'b1', (v) => {
         item.id = (v || 'b1').trim();
       }, 16);
@@ -1383,6 +1497,9 @@
     } else if (cat === 'gate') {
       dom.inspBadge.textContent = 'GATE';
       dom.inspTitle.textContent = item.kind === 'door' ? 'Pine Gate' : 'Drawbridge';
+      dom.inspEditType.classList.remove('hidden');
+      dom.inspEditType.innerHTML = '&#9998; Edit Default';
+      dom.inspEditType.onclick = () => openStudioForBuiltin(item.kind === 'door' ? 'gate_door' : 'gate_bridge');
       addInspSelect(dom.inspFields, 'Kind', item.kind || 'bridge', [
         { value: 'bridge', label: '🌉 Drawbridge' },
         { value: 'door', label: '🚪 Pine Gate' },
@@ -1403,6 +1520,9 @@
     } else if (cat === 'wreath') {
       dom.inspBadge.textContent = 'WREATH';
       dom.inspTitle.textContent = 'Firefly Wreath';
+      dom.inspEditType.classList.remove('hidden');
+      dom.inspEditType.innerHTML = '&#9998; Edit Default';
+      dom.inspEditType.onclick = () => openStudioForBuiltin('wreath');
       addInspNumber(dom.inspFields, 'Radius', item.radius || 34, 24, 56, 2, (v) => {
         item.radius = v;
       });
@@ -1415,6 +1535,9 @@
     } else if (cat === 'pinecone') {
       dom.inspBadge.textContent = 'HAZARD';
       dom.inspTitle.textContent = 'Shaking Pinecone';
+      dom.inspEditType.classList.remove('hidden');
+      dom.inspEditType.innerHTML = '&#9998; Edit Default';
+      dom.inspEditType.onclick = () => openStudioForBuiltin('pinecone');
       addInspNumber(dom.inspFields, 'Trigger', item.triggerDist || 90, 40, 220, 10, (v) => {
         item.triggerDist = v;
       });
@@ -1901,6 +2024,13 @@
       if (ct) openStudio(ct);
     } else if (hit.category === 'lift') {
       openStudioForBuiltin('lift_h');
+    } else if (hit.category === 'enemy') {
+      const en = ed.course.enemies[hit.index];
+      const map = { hedgehog: 'enemy', hopper: 'frog', swooper: 'owl', armored: 'beetle' };
+      openStudioForBuiltin(map[(en && en.kind) || 'hedgehog'] || 'enemy');
+    } else if (hit.category === 'gate') {
+      const g = (ed.course.gates || [])[hit.index];
+      openStudioForBuiltin(g && g.kind === 'door' ? 'gate_door' : 'gate_bridge');
     } else if (BUILTIN_EDITABLE[hit.category]) {
       openStudioForBuiltin(hit.category);
     }
@@ -3404,11 +3534,11 @@
           name: bMeta.name,
           kind: bMeta.kind,
           sprite: {
-            src: '',
-            mode: 'single',
-            cols: 8,
+            src: bMeta.defaultSrc || '',
+            mode: bMeta.defaultMode || 'single',
+            cols: bMeta.defaultCols || 8,
             rows: 1,
-            fps: 10,
+            fps: bMeta.defaultFps || 10,
             loopMode: 'loop',
             idleRow: 0,
             actionRow: 0,
