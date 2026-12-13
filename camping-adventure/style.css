@@ -1693,6 +1693,965 @@ kbd {
   60% { transform: translateX(4px); }
 }
 
+/* =========================================================================
+   Handcrafted Corduroy Plush & Patchwork Quilt UI Theme
+   ========================================================================= */
+:root {
+  --ink-dark: #2c1d12;
+  --ink-body: #4d3828;
+  --ink-muted: #765c45;
+  --stitch-cream: rgba(247, 236, 212, 0.45);
+  --stitch-brown: rgba(84, 56, 34, 0.42);
+  --font-display: "Fredoka", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Nunito", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
+
+html, body {
+  font-family: var(--font-body);
+  background-color: #1f3326;
+  background-image:
+    radial-gradient(ellipse at center, rgba(16, 26, 20, 0.12) 0%, rgba(10, 18, 13, 0.62) 100%),
+    url('./assets/ui/tex-pine-corduroy.jpg');
+  background-size: 100% 100%, 240px 240px;
+  background-repeat: no-repeat, repeat;
+  background-attachment: fixed;
+}
+
+h1, h2, h3,
+.primary-btn, .secondary-btn, .maker-toggle-btn, .ed-play-btn,
+.overlay-badge, .title-emblem-text, .map-insp-title {
+  font-family: var(--font-display);
+}
+
+/* Handcrafted UI Icons */
+.ui-icon {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  vertical-align: -3px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1px rgba(30, 18, 10, 0.45));
+  pointer-events: none;
+}
+
+.ui-icon-sm {
+  width: 15px;
+  height: 15px;
+  vertical-align: -2px;
+}
+
+.ui-icon-btn {
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+}
+
+/* Top Bar — Walnut Corduroy Banner with Stitched Seam */
+.top-bar {
+  background:
+    linear-gradient(180deg, rgba(44, 28, 16, 0.22) 0%, rgba(30, 18, 10, 0.46) 100%),
+    url('./assets/ui/tex-walnut-corduroy.jpg') repeat;
+  background-size: auto, 210px 210px;
+  border: 2.5px solid var(--ink-dark);
+  outline: 1.5px dashed var(--stitch-cream);
+  outline-offset: -6px;
+  border-radius: 18px;
+  box-shadow:
+    0 6px 0 rgba(24, 15, 9, 0.48),
+    0 12px 24px rgba(0, 0, 0, 0.34),
+    inset 0 2px 0 rgba(255, 232, 194, 0.2);
+  padding: 10px 14px;
+  gap: 8px;
+}
+
+.brand {
+  gap: 9px;
+}
+
+.brand h1 {
+  font-size: 1.14rem;
+  font-weight: 700;
+  color: #fff6e4;
+  text-shadow: 0 2px 0 #2e1c0f, 0 3px 8px rgba(0, 0, 0, 0.35);
+  letter-spacing: 0.015em;
+  white-space: nowrap;
+}
+
+.back-link {
+  background: rgba(34, 21, 12, 0.56);
+  border: 1.5px dashed rgba(247, 236, 212, 0.42);
+  color: #f4e4c7;
+  font-family: var(--font-display);
+  font-weight: 600;
+  padding: 5px 11px;
+}
+
+.back-link:hover {
+  background: rgba(54, 34, 20, 0.78);
+  color: #fff8ea;
+}
+
+/* HUD Pills — Stitched Olive & Tan Felt Capsules */
+.pill {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  border-image: url('./assets/ui/pill-olive.png') 36 58 36 58 fill / 9px 15px / 0 stretch;
+  padding: 5px 16px;
+  min-height: 34px;
+  filter: drop-shadow(0 2px 3px rgba(20, 12, 6, 0.42));
+}
+
+#hud-level {
+  border-image: url('./assets/ui/pill-tan.png') 34 76 34 76 fill / 9px 22px / 0 stretch;
+  padding: 5px 25px;
+}
+
+#hud-level .pill-label {
+  color: #422b18;
+  font-weight: 900;
+}
+
+#hud-level .pill-value {
+  color: #25160a;
+  font-weight: 900;
+}
+
+.pill-label {
+  color: #e6f0d5;
+  font-weight: 800;
+}
+
+.pill-value {
+  color: #fff9eb;
+  font-weight: 900;
+  text-shadow: 0 1px 1px rgba(24, 15, 8, 0.45);
+}
+
+#hud-level .pill-value {
+  text-shadow: none;
+}
+
+/* Handcrafted 9-Slice Corduroy Buttons */
+.primary-btn,
+.secondary-btn,
+.maker-toggle-btn,
+.ed-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 2px rgba(24, 14, 7, 0.42));
+  transition: transform 0.1s ease, filter 0.15s ease;
+}
+
+.primary-btn {
+  background: transparent;
+  border-image: url('./assets/ui/btn-amber.png') 56 88 56 88 fill / 11px 19px / 0 stretch;
+  color: #2e1a09;
+  font-weight: 700;
+  padding: 12px 26px;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.55);
+}
+
+.secondary-btn {
+  background: transparent;
+  border-image: url('./assets/ui/btn-blue.png') 56 88 56 88 fill / 11px 19px / 0 stretch;
+  color: #fff8eb;
+  font-weight: 700;
+  padding: 12px 24px;
+  text-shadow: 0 1.5px 0 rgba(22, 38, 56, 0.72);
+}
+
+.maker-toggle-btn {
+  background: transparent;
+  border-image: url('./assets/ui/btn-amber.png') 56 88 56 88 fill / 9px 15px / 0 stretch;
+  color: #2e1a09;
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 8px 16px;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.48);
+}
+
+.maker-toggle-btn.active,
+.maker-toggle-btn.active:hover {
+  background: transparent;
+  border-image: url('./assets/ui/btn-green.png') 56 88 56 88 fill / 9px 15px / 0 stretch;
+  color: #fff9eb;
+  text-shadow: 0 1.5px 0 rgba(20, 44, 18, 0.72);
+}
+
+.trails-btn,
+.trails-btn:hover {
+  background: transparent;
+  border-image: url('./assets/ui/btn-blue.png') 56 88 56 88 fill / 9px 15px / 0 stretch;
+  color: #fff8eb;
+  text-shadow: 0 1.5px 0 rgba(22, 38, 56, 0.72);
+}
+
+.ed-play-btn,
+.ed-play-btn:hover {
+  background: transparent;
+  border-image: url('./assets/ui/btn-green.png') 56 88 56 88 fill / 9px 15px / 0 stretch;
+  color: #fff9eb;
+  font-size: 0.9rem;
+  font-weight: 700;
+  height: 36px;
+  padding: 0 18px;
+  text-shadow: 0 1.5px 0 rgba(20, 44, 18, 0.75);
+}
+
+.primary-btn:hover,
+.secondary-btn:hover,
+.maker-toggle-btn:hover,
+.ed-play-btn:hover {
+  filter: brightness(1.07) drop-shadow(0 4px 4px rgba(24, 14, 7, 0.48));
+  transform: translateY(-1px);
+}
+
+.primary-btn:active,
+.secondary-btn:active,
+.maker-toggle-btn:active,
+.ed-play-btn:active {
+  transform: translateY(1px) scale(0.97);
+}
+
+/* Round Wooden / Felt Icon Buttons (Mute, Restart, Modal Close) */
+.icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-dark);
+  background:
+    radial-gradient(circle at 35% 30%, #e5b77d 0%, #b77f45 65%, #8f5c2d 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 236, 200, 0.35),
+    0 3px 0 rgba(30, 18, 10, 0.55);
+  color: #2e1a09;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+
+.icon-btn:hover {
+  background:
+    radial-gradient(circle at 35% 30%, #f0c893 0%, #c68e52 65%, #9d6836 100%);
+  transform: translateY(-1px);
+}
+
+.icon-btn:active {
+  transform: translateY(1px) scale(0.94);
+}
+
+/* Stage Diorama Frame */
+.stage-wrap {
+  border-radius: 20px;
+  border: 4px solid var(--ink-dark);
+  outline: 2px dashed rgba(247, 232, 198, 0.35);
+  outline-offset: -7px;
+  padding: 6px;
+  background:
+    linear-gradient(180deg, rgba(66, 44, 24, 0.25), rgba(34, 22, 12, 0.45)),
+    url('./assets/ui/tex-walnut-corduroy.jpg') repeat;
+  background-size: auto, 200px 200px;
+  box-shadow:
+    0 8px 0 rgba(20, 12, 7, 0.55),
+    0 20px 44px rgba(0, 0, 0, 0.48);
+}
+
+#game-canvas {
+  border-radius: 13px;
+  box-shadow: inset 0 0 0 1px rgba(44, 29, 18, 0.4);
+}
+
+/* Overlay Modals — 9-Slice Patchwork Corduroy Frame + Cream Linen Center */
+.overlay {
+  border-radius: 16px;
+  background: rgba(20, 28, 22, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+.overlay-card {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  border-image: url('./assets/ui/panel-modal-card.png') 112 112 112 112 fill / 30px / 0 stretch;
+  padding: 30px 36px 28px;
+  box-shadow: none;
+  filter: drop-shadow(0 18px 34px rgba(14, 10, 6, 0.58));
+  color: var(--ink-dark);
+}
+
+.overlay-badge {
+  background: #4e7346;
+  border: 2px solid var(--ink-dark);
+  outline: 1.5px dashed rgba(255, 245, 218, 0.55);
+  outline-offset: -4px;
+  color: #fff6df;
+  padding: 5px 14px;
+  font-size: 0.74rem;
+  letter-spacing: 0.09em;
+  box-shadow: 0 2px 0 rgba(36, 22, 12, 0.35);
+}
+
+.overlay-card h2 {
+  color: var(--ink-dark);
+  font-size: 1.8rem;
+  text-shadow: 0 1px 0 rgba(255, 250, 238, 0.8);
+}
+
+.overlay-card p {
+  color: var(--ink-body);
+  font-weight: 700;
+}
+
+.overlay-story {
+  background: rgba(217, 165, 92, 0.16);
+  border-left: 4px solid #c9762b;
+  border-top: 1px dashed var(--stitch-brown);
+  border-right: 1px dashed var(--stitch-brown);
+  border-bottom: 1px dashed var(--stitch-brown);
+  color: #4b321d;
+  font-weight: 700;
+}
+
+.controls-legend {
+  background: rgba(122, 92, 60, 0.11);
+  border: 1.5px dashed var(--stitch-brown);
+  color: var(--ink-body);
+  font-weight: 700;
+}
+
+kbd {
+  background: #fff9ec;
+  border: 1.5px solid #8a6a4b;
+  box-shadow: 0 2px 0 #8a6a4b;
+  color: var(--ink-dark);
+}
+
+.stat-chip {
+  background: rgba(122, 92, 60, 0.12);
+  border: 1.5px dashed var(--stitch-brown);
+  color: var(--ink-dark);
+}
+
+/* Title Screen Hero Emblem */
+.title-emblem-wrap {
+  position: relative;
+  width: min(290px, 84%);
+  margin: -10px auto 4px;
+  line-height: 0;
+}
+
+.title-emblem-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 5px 8px rgba(34, 21, 12, 0.28));
+}
+
+.title-emblem-text {
+  position: absolute;
+  left: 16%;
+  right: 16%;
+  bottom: 22.5%;
+  text-align: center;
+  font-size: clamp(1rem, 2.3vw, 1.24rem);
+  font-weight: 700;
+  color: #fff6e0;
+  text-shadow:
+    0 2px 0 #1c3526,
+    0 0 6px rgba(15, 28, 20, 0.65);
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+.overlay-card.is-title-screen {
+  width: min(540px, 100%);
+  padding: 24px 34px 24px;
+}
+
+.overlay-card.is-title-screen #overlay-title {
+  display: none;
+}
+
+.overlay-card.is-title-screen #overlay-badge {
+  margin-bottom: 6px;
+}
+
+.overlay-card.is-title-screen p {
+  font-size: 0.9rem;
+  margin-bottom: 10px;
+}
+
+.overlay-card.is-title-screen .overlay-story {
+  margin-bottom: 10px;
+  padding: 7px 12px;
+  font-size: 0.84rem;
+}
+
+.overlay-card.is-title-screen .controls-legend {
+  margin-bottom: 12px;
+  padding: 7px 10px;
+  font-size: 0.78rem;
+}
+
+/* Expedition Map Modal — Quilted Patchwork Park */
+.trails-card {
+  width: min(890px, 98%);
+  height: min(516px, 95%);
+  padding: 20px 26px 18px;
+}
+
+.trails-header h2 {
+  color: var(--ink-dark);
+  font-size: 1.3rem;
+}
+
+.trails-summary {
+  color: #8f4e18;
+  font-weight: 800;
+}
+
+.trails-map-stage {
+  border: 3px solid var(--ink-dark);
+  border-radius: 14px;
+  background: #233829;
+  box-shadow:
+    inset 0 0 18px rgba(24, 15, 8, 0.35),
+    0 4px 10px rgba(32, 20, 10, 0.25);
+}
+
+.trails-map-inspector {
+  background:
+    linear-gradient(180deg, rgba(44, 28, 16, 0.22), rgba(28, 17, 10, 0.45)),
+    url('./assets/ui/tex-walnut-corduroy.jpg') repeat;
+  background-size: auto, 180px 180px;
+  border: 2px solid var(--ink-dark);
+  outline: 1.5px dashed var(--stitch-cream);
+  outline-offset: -5px;
+  border-radius: 14px;
+  padding: 9px 15px;
+}
+
+.map-insp-badge {
+  color: #ffd382;
+}
+
+.map-insp-title {
+  color: #fff6e4;
+}
+
+.map-insp-sub {
+  color: #e6d6bc;
+}
+
+/* Coursebot Modal inside Cream Linen Frame */
+.courses-card {
+  width: min(600px, 100%);
+  padding: 28px 34px 26px;
+}
+
+.courses-section h3 {
+  color: #7d4716;
+  font-weight: 700;
+}
+
+.course-row {
+  background: rgba(122, 92, 60, 0.1);
+  border: 1.5px dashed var(--stitch-brown);
+  border-radius: 12px;
+}
+
+.course-row-name {
+  color: var(--ink-dark);
+}
+
+.course-row-meta,
+.course-empty {
+  color: var(--ink-muted);
+}
+
+.courses-card .ed-btn {
+  background: #f5ead3;
+  border: 1.5px solid #8a6a4b;
+  color: var(--ink-dark);
+}
+
+.courses-card .ed-btn:hover {
+  background: #fff5df;
+}
+
+.courses-card .ed-btn-danger {
+  background: transparent;
+  color: #fff8eb;
+}
+
+.author-campaign-section {
+  background: rgba(78, 115, 70, 0.14);
+  border: 1.5px dashed #4e7346;
+}
+
+.author-section-head h3 {
+  color: #2f5728;
+}
+
+/* =========================================================================
+   Level Maker — Quilted Leather Craft Tray, Felt Swatches & Rope Scrubber
+   ========================================================================= */
+.editor-chrome {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  border-image: url('./assets/ui/panel-toolbar-tray.png') 80 80 80 80 fill / 20px / 0 stretch;
+  padding: 16px 20px 14px;
+  box-shadow: none;
+  filter: drop-shadow(0 8px 18px rgba(14, 9, 5, 0.48));
+}
+
+.ed-input, .ed-select {
+  background: #f7eedb;
+  border: 2px solid var(--ink-dark);
+  border-radius: 10px;
+  color: var(--ink-dark);
+  font-family: var(--font-body);
+  font-weight: 800;
+  box-shadow: inset 0 2px 3px rgba(56, 36, 18, 0.16);
+}
+
+.ed-input:focus, .ed-select:focus {
+  outline: 2px solid #f2b454;
+  outline-offset: 1px;
+}
+
+.ed-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  background:
+    linear-gradient(180deg, #5d7c99 0%, #44627f 100%);
+  border: 2px solid var(--ink-dark);
+  outline: 1px dashed rgba(247, 236, 212, 0.42);
+  outline-offset: -4px;
+  border-radius: 11px;
+  color: #fff8eb;
+  font-family: var(--font-display);
+  font-weight: 600;
+  box-shadow: 0 2px 0 rgba(28, 17, 10, 0.48);
+  text-shadow: 0 1px 0 rgba(18, 30, 44, 0.65);
+}
+
+.ed-btn:hover {
+  filter: brightness(1.09);
+  background: linear-gradient(180deg, #6888a6 0%, #4e6e8d 100%);
+}
+
+.ed-btn-icon {
+  padding: 0 8px;
+  min-width: 36px;
+}
+
+.ed-btn-accent {
+  background: linear-gradient(180deg, #e9a44b 0%, #c87924 100%);
+  border-color: var(--ink-dark);
+  color: #2c1908;
+  text-shadow: 0 1px 0 rgba(255, 236, 194, 0.5);
+}
+
+.ed-btn-accent:hover {
+  background: linear-gradient(180deg, #f3b25c 0%, #d4862f 100%);
+}
+
+.ed-btn-danger {
+  border: none;
+  outline: none;
+  border-radius: 0;
+  background: transparent;
+  border-image: url('./assets/ui/btn-red.png') 56 88 56 88 fill / 8px 14px / 0 stretch;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 2px rgba(24, 14, 7, 0.4));
+  color: #fff8eb;
+  text-shadow: 0 1px 0 rgba(68, 18, 14, 0.72);
+  padding: 0 13px;
+}
+
+.ed-btn-danger:hover {
+  background: transparent;
+  filter: brightness(1.08) drop-shadow(0 3px 3px rgba(24, 14, 7, 0.46));
+}
+
+.author-bar {
+  background:
+    linear-gradient(90deg, rgba(46, 86, 52, 0.88), rgba(74, 62, 34, 0.82)),
+    url('./assets/ui/tex-pine-corduroy.jpg') repeat;
+  background-size: auto, 180px 180px;
+  border: 2px solid var(--ink-dark);
+  outline: 1.5px dashed rgba(210, 245, 198, 0.42);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+.author-save-btn {
+  border: none;
+  outline: none;
+  border-radius: 0;
+  background: transparent;
+  border-image: url('./assets/ui/btn-green.png') 56 88 56 88 fill / 7px 12px / 0 stretch;
+  box-shadow: none;
+  color: #fff9eb;
+  text-shadow: 0 1px 0 rgba(18, 44, 16, 0.75);
+  padding: 0 12px;
+}
+
+.author-save-btn:hover {
+  background: transparent;
+}
+
+/* Level Maker Palette Swatches */
+.editor-palette {
+  gap: 7px;
+  padding: 6px 4px 4px;
+}
+
+.tool-tile {
+  border-radius: 12px;
+  border: 2px solid var(--ink-dark);
+  outline: 1px dashed rgba(247, 236, 212, 0.28);
+  outline-offset: -4px;
+  background:
+    linear-gradient(180deg, rgba(28, 42, 54, 0.56), rgba(22, 32, 42, 0.72)),
+    url('./assets/ui/tex-denim-quilt.jpg') repeat;
+  background-size: auto, 140px 140px;
+  color: #efe2c8;
+  font-family: var(--font-body);
+  font-weight: 800;
+  min-width: 64px;
+  padding: 7px 8px 6px;
+  box-shadow: 0 3px 0 rgba(20, 12, 7, 0.45);
+}
+
+.tool-tile:hover {
+  background:
+    linear-gradient(180deg, rgba(44, 68, 88, 0.42), rgba(32, 50, 68, 0.58)),
+    url('./assets/ui/tex-denim-quilt.jpg') repeat;
+  background-size: auto, 140px 140px;
+  color: #fff9eb;
+  transform: translateY(-1px);
+}
+
+.tool-tile.active {
+  border-color: #2c1d12;
+  outline: 1.5px dashed rgba(255, 248, 224, 0.78);
+  outline-offset: -4px;
+  background: linear-gradient(180deg, #efb159 0%, #cf822b 100%);
+  color: #2c1908;
+  box-shadow:
+    0 3px 0 #2c1d12,
+    0 0 12px rgba(242, 174, 72, 0.45);
+}
+
+.tool-tile .tool-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: rgba(255, 248, 232, 0.14);
+}
+
+.tool-tile.active .tool-thumb {
+  background: rgba(255, 248, 232, 0.34);
+}
+
+.tool-tile .tool-ui-sprite {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 1px 1px rgba(24, 14, 7, 0.45));
+}
+
+.tool-tile.add-object-tile {
+  border: 2px dashed #f0b860;
+  outline: none;
+  background: rgba(240, 184, 96, 0.16);
+  color: #ffe8bc;
+}
+
+.editor-inspector {
+  background: rgba(30, 19, 11, 0.72);
+  border: 2px solid var(--ink-dark);
+  outline: 1px dashed rgba(242, 180, 88, 0.45);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+/* Braided Hemp Rope Scrubber with Wooden Button Knob */
+.editor-scrubber {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  border-image: url('./assets/ui/panel-toolbar-tray.png') 80 80 80 80 fill / 14px / 0 stretch;
+  padding: 11px 18px;
+  filter: drop-shadow(0 5px 12px rgba(14, 9, 5, 0.42));
+}
+
+.editor-scrubber input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 28px;
+}
+
+.editor-scrubber input[type="range"]::-webkit-slider-runnable-track {
+  height: 16px;
+  background: url('./assets/ui/slider-rope.png') center / 100% 100% no-repeat;
+  border-radius: 8px;
+}
+
+.editor-scrubber input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: -6px;
+  background: url('./assets/ui/slider-thumb.png') center / contain no-repeat;
+  border: none;
+  cursor: grab;
+  filter: drop-shadow(0 2px 3px rgba(20, 12, 6, 0.55));
+}
+
+.editor-scrubber input[type="range"]::-moz-range-track {
+  height: 16px;
+  background: url('./assets/ui/slider-rope.png') center / 100% 100% no-repeat;
+  border: none;
+}
+
+.editor-scrubber input[type="range"]::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  background: url('./assets/ui/slider-thumb.png') center / contain no-repeat;
+  border: none;
+  cursor: grab;
+}
+
+.ed-coords {
+  color: #f4e2c2;
+  font-weight: 800;
+}
+
+/* Playtest Back Banner & Toast */
+.playtest-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  border-image: url('./assets/ui/btn-amber.png') 56 88 56 88 fill / 9px 16px / 0 stretch;
+  color: #2c1908;
+  font-family: var(--font-display);
+  font-weight: 700;
+  padding: 8px 18px;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 8px rgba(18, 10, 5, 0.55));
+}
+
+.playtest-back-btn:hover {
+  background: transparent;
+  filter: brightness(1.07) drop-shadow(0 5px 10px rgba(18, 10, 5, 0.6));
+}
+
+.toast {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  border-image: url('./assets/ui/panel-tan-banner.png') 54 64 54 64 fill / 10px 16px / 0 stretch;
+  color: #2b1a0c;
+  font-family: var(--font-display);
+  font-weight: 700;
+  padding: 10px 22px;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 14px rgba(14, 9, 5, 0.5));
+}
+
+/* Object Studio — Warm Handcrafted Workshop Dialog */
+.studio-backdrop {
+  background: rgba(16, 22, 17, 0.8);
+  backdrop-filter: blur(2px);
+}
+
+.studio-dialog {
+  border: 3px solid var(--ink-dark);
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, rgba(248, 240, 222, 0.92), rgba(242, 232, 210, 0.94)),
+    url('./assets/ui/tex-cream-linen.jpg') repeat;
+  background-size: auto, 240px 240px;
+  color: var(--ink-dark);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58);
+}
+
+.studio-header,
+.studio-footer {
+  background:
+    linear-gradient(180deg, rgba(44, 28, 16, 0.25), rgba(28, 17, 10, 0.48)),
+    url('./assets/ui/tex-walnut-corduroy.jpg') repeat;
+  background-size: auto, 200px 200px;
+  border-color: var(--ink-dark);
+}
+
+.studio-header h2 {
+  color: #fff6e4;
+  text-shadow: 0 2px 0 #2b1a0c;
+}
+
+.studio-preview-card,
+.studio-upload-card,
+.studio-cleanup-card,
+.studio-slicer-card,
+.studio-group {
+  background: rgba(255, 250, 238, 0.72);
+  border: 1.5px dashed var(--stitch-brown);
+  border-radius: 14px;
+}
+
+.studio-label {
+  color: #8f4e18;
+  font-family: var(--font-display);
+}
+
+.studio-micro-label,
+.studio-img-meta,
+.studio-type-desc,
+.studio-field,
+.dropzone-sub {
+  color: var(--ink-body);
+}
+
+.studio-inline-check,
+.studio-check-field,
+.dropzone-text {
+  color: var(--ink-dark);
+}
+
+.studio-dropzone {
+  border: 2px dashed #b57636;
+  background: rgba(240, 184, 96, 0.14);
+}
+
+.studio-type-card {
+  background: #f5ead3;
+  border: 2px solid #b69a78;
+  color: var(--ink-dark);
+}
+
+.studio-type-card:hover {
+  background: #fff5df;
+  color: var(--ink-dark);
+}
+
+.studio-type-card.active {
+  border-color: var(--ink-dark);
+  background: linear-gradient(180deg, #efb159 0%, #cf822b 100%);
+  color: #2c1908;
+}
+
+.studio-segmented {
+  background: #dfd0b4;
+  border: 1.5px solid #8a6a4b;
+}
+
+.seg-btn {
+  color: var(--ink-body);
+}
+
+.seg-btn.active {
+  background: #4e7346;
+  color: #fff9eb;
+}
+
+.studio-dir-pill,
+.studio-frame-pill {
+  font-size: 0.66rem;
+  padding: 2px 7px;
+  bottom: 6px;
+}
+
+.studio-dir-pill {
+  left: 6px;
+}
+
+.studio-frame-pill {
+  right: 6px;
+}
+
+.studio-field input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 24px;
+}
+
+.studio-field input[type="range"]::-webkit-slider-runnable-track {
+  height: 12px;
+  background: url('./assets/ui/slider-rope.png') center / 100% 100% no-repeat;
+}
+
+.studio-field input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -5px;
+  background: url('./assets/ui/slider-thumb.png') center / contain no-repeat;
+  border: none;
+  cursor: grab;
+}
+
+/* Mobile Touch Controls — Tactile Stitched Round Buttons */
+.touch-btn {
+  border: none;
+  background: url('./assets/ui/round-wood.png') center / contain no-repeat;
+  color: #fff7e6;
+  text-shadow: 0 2px 0 #2e1a09;
+  filter: drop-shadow(0 4px 6px rgba(18, 10, 5, 0.55));
+}
+
+.touch-btn:active,
+.touch-btn.pressed {
+  background: url('./assets/ui/round-brass.png') center / contain no-repeat;
+  color: #2b1808;
+  text-shadow: none;
+  transform: scale(0.93);
+}
+
+.touch-throw {
+  background: url('./assets/ui/round-red.png') center / contain no-repeat;
+}
+
+.touch-jump {
+  width: 82px;
+  height: 58px;
+  border-radius: 0;
+  border-image: url('./assets/ui/btn-green.png') 56 88 56 88 fill / 12px 20px / 0 stretch;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+}
+
+.bottom-hint {
+  color: #eadcc2;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(12, 20, 14, 0.75);
+}
+
+
 
 
 

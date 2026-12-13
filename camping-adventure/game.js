@@ -44,6 +44,9 @@
     btnMute: document.getElementById('btn-mute'),
     btnRestart: document.getElementById('btn-restart'),
     overlay: document.getElementById('overlay'),
+    overlayCard: document.getElementById('overlay-card'),
+    titleEmblemWrap: document.getElementById('title-emblem-wrap'),
+    titleEmblemText: document.getElementById('title-emblem-text'),
     overlayBadge: document.getElementById('overlay-badge'),
     overlayTitle: document.getElementById('overlay-title'),
     overlayDesc: document.getElementById('overlay-desc'),
@@ -572,6 +575,7 @@
     drawW: Math.round(40 * (109 / 140)),
   });
   const THOUGHT_CLOUD_SPRITE = loadSimpleSprite('./assets/thought-cloud.png');
+  const UI_BANNER_SPRITE = loadSimpleSprite('./assets/ui/panel-tan-banner.png');
   const THOUGHT_DOT_LG_SPRITE = loadSimpleSprite('./assets/thought-dot-lg.png');
   const THOUGHT_DOT_SM_SPRITE = loadSimpleSprite('./assets/thought-dot-sm.png');
 
@@ -5704,12 +5708,13 @@
       const d = `M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`;
       if (segUnlocked) {
         pathSegmentsSvg += `
-          <path d="${d}" fill="none" stroke="rgba(242, 184, 87, 0.28)" stroke-width="10" stroke-linecap="round" />
-          <path d="${d}" fill="none" stroke="#f2b857" stroke-width="3.6" stroke-dasharray="8 6" stroke-linecap="round" />
+          <path d="${d}" fill="none" stroke="rgba(44, 29, 18, 0.72)" stroke-width="8" stroke-linecap="round" />
+          <path d="${d}" fill="none" stroke="#fff0c2" stroke-width="3.4" stroke-dasharray="8 6" stroke-linecap="round" />
         `;
       } else {
         pathSegmentsSvg += `
-          <path d="${d}" fill="none" stroke="rgba(195, 210, 198, 0.24)" stroke-width="3" stroke-dasharray="5 7" stroke-linecap="round" />
+          <path d="${d}" fill="none" stroke="rgba(36, 24, 15, 0.55)" stroke-width="5.5" stroke-linecap="round" />
+          <path d="${d}" fill="none" stroke="rgba(232, 220, 196, 0.58)" stroke-width="2.5" stroke-dasharray="5 7" stroke-linecap="round" />
         `;
       }
     }
@@ -5742,9 +5747,9 @@
       const labelY = labelAbove ? -26 : 31;
       const starsY = labelAbove ? 26 : 44;
 
-      const fill = rec ? '#3d7c52' : unlocked ? '#d9862b' : '#2b3933';
-      const stroke = rec ? '#ffd97a' : unlocked ? '#fff0ba' : 'rgba(205, 220, 210, 0.35)';
-      const textFill = unlocked ? '#fff8e8' : 'rgba(215, 226, 218, 0.55)';
+      const fill = rec ? '#4e7d47' : unlocked ? '#d9862b' : '#4a3d33';
+      const stroke = rec ? '#fff3cc' : unlocked ? '#fff7dc' : 'rgba(230, 216, 192, 0.52)';
+      const textFill = unlocked ? '#fff9eb' : 'rgba(232, 222, 206, 0.72)';
       const shortName = lvl.name.length > 17 ? `${lvl.name.slice(0, 16)}…` : lvl.name;
 
       return `
@@ -5752,103 +5757,59 @@
            data-trail-idx="${idx}" tabindex="${unlocked ? '0' : '-1'}" role="button"
            aria-label="Trail ${idx + 1}: ${escapeSvgText(lvl.name)}${unlocked ? '' : ' (Locked)'}"
            transform="translate(${pos.x}, ${pos.y})">
-          ${(isNextTarget || isCurrent) && unlocked ? `<circle class="map-pulse-ring" r="21" fill="none" stroke="#ffd873" stroke-width="2.5" />` : ''}
-          ${idx === LEVELS.length - 1 ? `<circle r="27" fill="rgba(122, 232, 185, 0.16)" />` : ''}
+          ${(isNextTarget || isCurrent) && unlocked ? `<circle class="map-pulse-ring" r="22" fill="none" stroke="#ffe492" stroke-width="2.8" />` : ''}
+          ${idx === LEVELS.length - 1 ? `<circle r="27" fill="rgba(122, 232, 185, 0.22)" />` : ''}
           <g class="node-ring">
-            <circle r="17" fill="${fill}" stroke="${stroke}" stroke-width="${isCurrent ? 3.2 : 2.2}" />
+            <circle r="19" fill="#2c1d12" />
+            <circle r="16.5" fill="${fill}" stroke="${stroke}" stroke-width="${isCurrent ? 2.8 : 2}" stroke-dasharray="${isCurrent ? 'none' : '4 2.5'}" />
             ${unlocked
               ? `<text y="1" text-anchor="middle" dominant-baseline="middle" font-size="13" font-weight="800" fill="${textFill}">${idx + 1}</text>`
-              : `<text y="1" text-anchor="middle" dominant-baseline="middle" font-size="13" fill="${textFill}">🔒</text>`
+              : `<text y="1" text-anchor="middle" dominant-baseline="middle" font-size="12" fill="${textFill}">🔒</text>`
             }
           </g>
           ${isCurrent && unlocked ? `
-            <g transform="translate(16, -16)">
+            <g transform="translate(17, -17)">
               <g class="map-pip-marker">
-                <circle r="10" fill="#203126" stroke="#ffd873" stroke-width="1.6" />
-                <text y="1" text-anchor="middle" dominant-baseline="middle" font-size="11">🎒</text>
+                <circle r="12" fill="#2c1d12" stroke="#ffe28a" stroke-width="1.8" />
+                <image href="./assets/ui/icon-courses.png" x="-9" y="-9" width="18" height="18" />
               </g>
             </g>
           ` : ''}
-          <rect x="-52" y="${labelY - 9}" width="104" height="15" rx="7" fill="rgba(14, 22, 18, 0.78)" />
-          <text y="${labelY + 1}" text-anchor="middle" dominant-baseline="middle" font-size="9.5" font-weight="700" fill="${unlocked ? '#f7efe0' : '#96a69c'}">${escapeSvgText(shortName)}</text>
+          <rect x="-54" y="${labelY - 9}" width="108" height="16" rx="8" fill="rgba(40, 25, 14, 0.88)" stroke="rgba(247, 232, 198, 0.45)" stroke-width="1" />
+          <text y="${labelY}" text-anchor="middle" dominant-baseline="middle" font-size="9.5" font-weight="700" fill="${unlocked ? '#fff6e4' : '#c4b6a2'}">${escapeSvgText(shortName)}</text>
           ${unlocked ? `
-            <text y="${starsY}" text-anchor="middle" dominant-baseline="middle" font-size="9.5" letter-spacing="1" fill="#ffe270">${'★'.repeat(earned)}${'☆'.repeat(Math.max(0, starMax - earned))}</text>
+            <text y="${starsY}" text-anchor="middle" dominant-baseline="middle" font-size="10" letter-spacing="1" stroke="#2c1d12" stroke-width="2.2" paint-order="stroke" fill="#ffe270">${'★'.repeat(earned)}${'☆'.repeat(Math.max(0, starMax - earned))}</text>
           ` : ''}
         </g>
       `;
     }).join('');
 
     ui.trailsMapStage.innerHTML = `
-      <svg class="trails-map-svg" viewBox="0 0 820 410" preserveAspectRatio="xMidYMid meet" aria-label="Pinewood National Park Trail Map">
+      <svg class="trails-map-svg" viewBox="0 0 820 410" preserveAspectRatio="xMidYMid slice" aria-label="Pinewood National Park Trail Map">
         <defs>
-          <linearGradient id="mapBgGrad" x1="0" y1="1" x2="0.8" y2="0">
-            <stop offset="0%" stop-color="#233b2c" />
-            <stop offset="48%" stop-color="#1e312c" />
-            <stop offset="80%" stop-color="#192838" />
-            <stop offset="100%" stop-color="#141e33" />
-          </linearGradient>
-          <linearGradient id="auroraGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#4be3a8" stop-opacity="0" />
-            <stop offset="35%" stop-color="#56ebb2" stop-opacity="0.34" />
-            <stop offset="68%" stop-color="#9e87ff" stop-opacity="0.28" />
-            <stop offset="100%" stop-color="#ffe27a" stop-opacity="0" />
-          </linearGradient>
-          <linearGradient id="riverGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stop-color="#2c6f94" stop-opacity="0.72" />
-            <stop offset="100%" stop-color="#205270" stop-opacity="0.55" />
-          </linearGradient>
+          <radialGradient id="mapVignette" cx="50%" cy="50%" r="68%">
+            <stop offset="65%" stop-color="#1b120a" stop-opacity="0" />
+            <stop offset="100%" stop-color="#1b120a" stop-opacity="0.34" />
+          </radialGradient>
         </defs>
 
-        <!-- Base Topographic Map Terrain -->
-        <rect width="820" height="410" fill="url(#mapBgGrad)" />
+        <!-- Handcrafted Quilted Patchwork Park Map -->
+        <image href="./assets/ui/map-quilt-bg.jpg" x="0" y="0" width="820" height="410" preserveAspectRatio="xMidYMid slice" />
+        <rect width="820" height="410" fill="url(#mapVignette)" pointer-events="none" />
 
-        <!-- Subtle Elevation Contours -->
-        <path d="M -20 390 Q 170 330 350 375 T 840 330 L 840 420 L -20 420 Z" fill="rgba(76, 134, 82, 0.16)" />
-        <path d="M -20 260 Q 220 215 440 250 T 840 215" fill="none" stroke="rgba(247, 239, 224, 0.08)" stroke-width="1.5" />
-        <path d="M -20 175 Q 240 130 480 160 T 840 120" fill="none" stroke="rgba(247, 239, 224, 0.08)" stroke-width="1.5" />
+        <!-- Stitched Region Badges -->
+        <g font-size="9.5" font-weight="800" letter-spacing="1.1">
+          <rect x="28" y="381" width="146" height="18" rx="9" fill="rgba(42, 27, 16, 0.82)" stroke="rgba(247, 232, 198, 0.45)" stroke-width="1" />
+          <text x="101" y="391" text-anchor="middle" dominant-baseline="middle" fill="#d9f0c7">CH. 1 • VALLEY TRAIL</text>
 
-        <!-- Northern Lights Aurora over Aurora Peak -->
-        <path d="M 350 42 Q 490 5 610 38 T 810 18 L 810 66 Q 660 85 550 56 T 350 76 Z" fill="url(#auroraGrad)" />
+          <rect x="386" y="381" width="154" height="18" rx="9" fill="rgba(42, 27, 16, 0.82)" stroke="rgba(247, 232, 198, 0.45)" stroke-width="1" />
+          <text x="463" y="391" text-anchor="middle" dominant-baseline="middle" fill="#ffd99e">CH. 2 • TIMBER GORGE</text>
 
-        <!-- Mountain Peaks Silhouette (Chapter 4 Ridge) -->
-        <polygon points="150,152 218,86 286,152" fill="#23374a" opacity="0.75" />
-        <polygon points="218,86 200,108 216,104 234,109" fill="#dceaf5" opacity="0.55" />
-        <polygon points="365,142 440,64 515,142" fill="#22354a" opacity="0.82" />
-        <polygon points="440,64 418,90 438,85 460,92" fill="#e2eff8" opacity="0.6" />
-        <polygon points="602,135 696,28 790,135" fill="#263c54" opacity="0.88" />
-        <polygon points="696,28 666,64 694,56 724,65" fill="#eef6fc" opacity="0.72" />
+          <rect x="498" y="136" width="176" height="18" rx="9" fill="rgba(42, 27, 16, 0.82)" stroke="rgba(247, 232, 198, 0.45)" stroke-width="1" />
+          <text x="586" y="146" text-anchor="middle" dominant-baseline="middle" fill="#cbe0f7">CH. 3 • WHISPERING CANOPY</text>
 
-        <!-- Twinkling Summit Stars -->
-        <g fill="#fff6d4" opacity="0.75">
-          <circle cx="95" cy="48" r="1.4" /><circle cx="164" cy="34" r="1.7" />
-          <circle cx="305" cy="40" r="1.3" /><circle cx="524" cy="36" r="1.8" />
-          <circle cx="615" cy="24" r="1.4" /><circle cx="775" cy="46" r="1.9" />
-          <circle cx="752" cy="74" r="1.2" /><circle cx="272" cy="64" r="1.2" />
-        </g>
-
-        <!-- Winding Timber Gorge Creek -->
-        <path d="M 332 412 C 345 352, 438 358, 456 305 C 474 252, 565 268, 632 308 C 675 334, 718 355, 760 412"
-              fill="none" stroke="url(#riverGrad)" stroke-width="18" stroke-linecap="round" />
-        <path d="M 332 412 C 345 352, 438 358, 456 305 C 474 252, 565 268, 632 308 C 675 334, 718 355, 760 412"
-              fill="none" stroke="rgba(182, 232, 255, 0.25)" stroke-width="2" stroke-dasharray="10 10" />
-
-        <!-- Pine Clusters -->
-        ${pinesSvg}
-
-        <!-- Region Labels -->
-        <text x="52" y="395" font-size="10.5" font-weight="800" letter-spacing="1.4" fill="rgba(184, 224, 176, 0.58)">CH. 1 • VALLEY TRAIL</text>
-        <text x="415" y="395" font-size="10.5" font-weight="800" letter-spacing="1.4" fill="rgba(242, 198, 134, 0.62)">CH. 2 • TIMBER GORGE</text>
-        <text x="515" y="152" font-size="10.5" font-weight="800" letter-spacing="1.4" fill="rgba(184, 212, 242, 0.58)">CH. 3 • WHISPERING CANOPY</text>
-        <text x="615" y="22" font-size="10.5" font-weight="800" letter-spacing="1.4" fill="rgba(148, 245, 206, 0.78)">CH. 4 • AURORA PEAK</text>
-
-        <!-- Compass Rose -->
-        <g transform="translate(56, 56)" opacity="0.58">
-          <circle r="22" fill="rgba(15, 24, 20, 0.55)" stroke="rgba(242, 184, 87, 0.5)" stroke-width="1.4" />
-          <polygon points="0,-16 4,-3 0,-6 -4,-3" fill="#f2b857" />
-          <polygon points="0,16 4,3 0,6 -4,3" fill="#c7bda8" />
-          <polygon points="16,0 3,4 6,0 3,-4" fill="#c7bda8" />
-          <polygon points="-16,0 -3,4 -6,0 -3,-4" fill="#c7bda8" />
-          <text y="-25" text-anchor="middle" font-size="9" font-weight="800" fill="#f2b857">N</text>
+          <rect x="612" y="10" width="152" height="18" rx="9" fill="rgba(28, 22, 34, 0.84)" stroke="rgba(164, 244, 212, 0.55)" stroke-width="1" />
+          <text x="688" y="20" text-anchor="middle" dominant-baseline="middle" fill="#a8f5d4">CH. 4 • AURORA PEAK</text>
         </g>
 
         <!-- Trail Path Segments -->
@@ -5972,9 +5933,12 @@
   // =========================================================================
   // Overlays & Controls
   // =========================================================================
-  function showOverlay({ badge, title, desc, story = '', primaryLabel, onPrimary, secondaryLabel, onSecondary, showLegend = false, stats = null }) {
+  function showOverlay({ badge, title, desc, story = '', primaryLabel, onPrimary, secondaryLabel, onSecondary, showLegend = false, stats = null, isTitle = false }) {
     ui.overlayBadge.textContent = badge;
     ui.overlayTitle.textContent = title;
+    if (ui.overlayCard) ui.overlayCard.classList.toggle('is-title-screen', !!isTitle);
+    if (ui.titleEmblemWrap) ui.titleEmblemWrap.classList.toggle('hidden', !isTitle);
+    if (ui.titleEmblemText) ui.titleEmblemText.textContent = title;
     ui.overlayDesc.textContent = desc;
     if (ui.overlayStory) {
       if (story) {
@@ -6033,7 +5997,8 @@
 
   function toggleMute() {
     sfx.muted = !sfx.muted;
-    ui.btnMute.innerHTML = sfx.muted ? '&#128263;' : '&#128266;';
+    const iconSrc = sfx.muted ? './assets/ui/icon-sound-off.png' : './assets/ui/icon-sound-on.png';
+    ui.btnMute.innerHTML = `<img class="ui-icon ui-icon-btn" src="${iconSrc}" alt="" aria-hidden="true" />`;
   }
 
   ui.btnMute.addEventListener('click', toggleMute);
@@ -6058,6 +6023,7 @@
     secondaryLabel: 'Trail Map',
     onSecondary: openTrailsModal,
     showLegend: true,
+    isTitle: true,
   });
 
   // =========================================================================
@@ -9375,23 +9341,51 @@
     const alpha = Math.min(1, state.bannerTimer * 1.6);
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = 'bold 17px "Trebuchet MS", sans-serif';
+    ctx.font = '700 17px "Fredoka", "Trebuchet MS", sans-serif';
     const textW = ctx.measureText(state.bannerText).width;
-    const boxW = textW + 38;
-    const boxX = (VIEW_W - boxW) / 2;
-    const boxY = 22;
+    const boxH = 48;
+    const boxW = Math.max(190, Math.ceil(textW + 64));
+    const boxX = Math.round((VIEW_W - boxW) / 2);
+    const boxY = 18;
 
-    ctx.fillStyle = 'rgba(20, 30, 24, 0.82)';
-    roundRect(ctx, boxX, boxY, boxW, 38, 19);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(242, 166, 73, 0.6)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    ctx.save();
+    ctx.shadowColor = 'rgba(22, 13, 6, 0.45)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
 
-    ctx.fillStyle = '#f9f1df';
+    if (UI_BANNER_SPRITE.loaded && UI_BANNER_SPRITE.img.naturalWidth > 0) {
+      // 3-slice horizontal draw preserving the stitched X-corners and cream cloth patch
+      const img = UI_BANNER_SPRITE.img;
+      const iw = img.naturalWidth;
+      const ih = img.naturalHeight;
+      const sliceSrcL = 110;
+      const sliceSrcR = 215; // preserves top-right cream cloth patch + corner X-stitch
+      const scale = boxH / ih;
+      const capL = Math.round(sliceSrcL * scale);
+      const capR = Math.round(sliceSrcR * scale);
+      const midW = Math.max(1, boxW - capL - capR);
+      const midSrcW = Math.max(1, iw - sliceSrcL - sliceSrcR);
+
+      ctx.drawImage(img, 0, 0, sliceSrcL, ih, boxX, boxY, capL, boxH);
+      ctx.drawImage(img, sliceSrcL, 0, midSrcW, ih, boxX + capL, boxY, midW, boxH);
+      ctx.drawImage(img, iw - sliceSrcR, 0, sliceSrcR, ih, boxX + capL + midW, boxY, capR, boxH);
+    } else {
+      ctx.fillStyle = '#b48149';
+      roundRect(ctx, boxX, boxY, boxW, boxH, 14);
+      ctx.fill();
+      ctx.strokeStyle = '#2c1b0e';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(state.bannerText, VIEW_W / 2, boxY + 19);
+    // Subtle warm embossed highlight behind espresso ink for crisp legibility on tan corduroy
+    ctx.fillStyle = 'rgba(255, 244, 218, 0.55)';
+    ctx.fillText(state.bannerText, VIEW_W / 2, boxY + boxH / 2 + 1.5);
+    ctx.fillStyle = '#2b190b';
+    ctx.fillText(state.bannerText, VIEW_W / 2, boxY + boxH / 2 + 0.5);
     ctx.restore();
   }
 

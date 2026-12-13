@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Camping Adventure</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -34,16 +37,16 @@
 
       <div class="top-actions">
         <button id="btn-trails" class="maker-toggle-btn trails-btn" type="button" title="Open Expedition Map & Trail Select">
-          &#128506; Trails
+          <img class="ui-icon" src="./assets/ui/icon-map.png" alt="" aria-hidden="true" /> Trails
         </button>
         <button id="btn-editor-toggle" class="maker-toggle-btn" type="button" title="Open Mario Maker–style Level Editor">
-          &#9998; Level Maker
+          <img class="ui-icon" src="./assets/ui/icon-pencil.png" alt="" aria-hidden="true" /> Level Maker
         </button>
         <button id="btn-mute" class="icon-btn" type="button" title="Toggle sound (M)" aria-label="Toggle sound">
-          &#128266;
+          <img class="ui-icon ui-icon-btn" src="./assets/ui/icon-sound-on.png" alt="" aria-hidden="true" />
         </button>
         <button id="btn-restart" class="icon-btn" type="button" title="Restart level (R)" aria-label="Restart level">
-          &#8635;
+          <img class="ui-icon ui-icon-btn" src="./assets/ui/icon-restart.png" alt="" aria-hidden="true" />
         </button>
       </div>
     </header>
@@ -58,9 +61,9 @@
           <input id="ed-subtitle" class="ed-input author-subtitle-input" type="text" maxlength="40" placeholder="Trail subtitle (e.g. Golden Morning Hike)" aria-label="Trail subtitle" />
         </div>
         <div class="author-bar-actions">
-          <button id="author-manage-campaign" class="ed-btn ed-btn-sm" type="button" title="Add, reorder, duplicate, or edit official campaign trails">&#128218; Campaign Trails</button>
+          <button id="author-manage-campaign" class="ed-btn ed-btn-sm" type="button" title="Add, reorder, duplicate, or edit official campaign trails"><img class="ui-icon ui-icon-sm" src="./assets/ui/icon-courses.png" alt="" aria-hidden="true" /> Campaign Trails</button>
           <button id="author-add-as-new" class="ed-btn ed-btn-sm" type="button" title="Append current level as a brand new official campaign trail">+ Add as New Trail</button>
-          <button id="author-save-game" class="ed-btn ed-btn-sm author-save-btn" type="button" title="Save spritesheets to assets/ and write campaign.json">&#128190; Save to Game</button>
+          <button id="author-save-game" class="ed-btn ed-btn-sm author-save-btn" type="button" title="Save spritesheets to assets/ and write campaign.json"><img class="ui-icon ui-icon-sm" src="./assets/ui/icon-save.png" alt="" aria-hidden="true" /> Save to Game</button>
         </div>
       </div>
 
@@ -79,13 +82,13 @@
           </select>
         </div>
         <div class="editor-actions">
-          <button id="ed-new-object" class="ed-btn ed-btn-accent" type="button" title="Create a new custom object with image or spritesheet">&#10024; + New Object</button>
-          <button id="ed-undo" class="ed-btn" type="button" title="Undo (Ctrl/Cmd+Z)">&#8630;</button>
-          <button id="ed-redo" class="ed-btn" type="button" title="Redo (Ctrl/Cmd+Y)">&#8631;</button>
-          <button id="ed-courses" class="ed-btn" type="button" title="Save, load, or remix courses">&#128193; Courses</button>
-          <button id="ed-share" class="ed-btn" type="button" title="Copy shareable level link">&#128279; Share</button>
+          <button id="ed-new-object" class="ed-btn ed-btn-accent" type="button" title="Create a new custom object with image or spritesheet"><img class="ui-icon" src="./assets/ui/icon-sparkle.png" alt="" aria-hidden="true" /> + New Object</button>
+          <button id="ed-undo" class="ed-btn ed-btn-icon" type="button" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><img class="ui-icon" src="./assets/ui/icon-undo.png" alt="" aria-hidden="true" /></button>
+          <button id="ed-redo" class="ed-btn ed-btn-icon" type="button" title="Redo (Ctrl/Cmd+Y)" aria-label="Redo"><img class="ui-icon" src="./assets/ui/icon-redo.png" alt="" aria-hidden="true" /></button>
+          <button id="ed-courses" class="ed-btn" type="button" title="Save, load, or remix courses"><img class="ui-icon" src="./assets/ui/icon-courses.png" alt="" aria-hidden="true" /> Courses</button>
+          <button id="ed-share" class="ed-btn" type="button" title="Copy shareable level link"><img class="ui-icon" src="./assets/ui/icon-share.png" alt="" aria-hidden="true" /> Share</button>
           <button id="ed-clear" class="ed-btn ed-btn-danger" type="button" title="Reset to blank meadow">Clear</button>
-          <button id="ed-playtest" class="ed-play-btn" type="button" title="Playtest your trail (Tab)">&#9654; Playtest</button>
+          <button id="ed-playtest" class="ed-play-btn" type="button" title="Playtest your trail (Tab)"><img class="ui-icon" src="./assets/ui/icon-play.png" alt="" aria-hidden="true" /> Playtest</button>
         </div>
       </div>
 
@@ -99,9 +102,9 @@
         </div>
         <div class="inspector-fields" id="insp-fields"></div>
         <div class="inspector-actions">
-          <button id="insp-edit-type" class="ed-btn ed-btn-accent hidden" type="button" title="Edit this custom object's sprite & defaults">&#9998; Edit Type</button>
-          <button id="insp-duplicate" class="ed-btn" type="button" title="Duplicate this object">&#10064; Duplicate</button>
-          <button id="insp-delete" class="ed-btn ed-btn-danger" type="button" title="Delete selected object (Del)">&#128465;</button>
+          <button id="insp-edit-type" class="ed-btn ed-btn-accent hidden" type="button" title="Edit this custom object's sprite & defaults"><img class="ui-icon ui-icon-sm" src="./assets/ui/icon-pencil.png" alt="" aria-hidden="true" /> Edit Type</button>
+          <button id="insp-duplicate" class="ed-btn" type="button" title="Duplicate this object"><img class="ui-icon ui-icon-sm" src="./assets/ui/icon-duplicate.png" alt="" aria-hidden="true" /> Duplicate</button>
+          <button id="insp-delete" class="ed-btn ed-btn-danger ed-btn-icon" type="button" title="Delete selected object (Del)" aria-label="Delete selected object"><img class="ui-icon ui-icon-sm" src="./assets/ui/icon-trash.png" alt="" aria-hidden="true" /></button>
           <button id="insp-close" class="ed-btn" type="button" title="Deselect (Esc)">&times;</button>
         </div>
       </div>
@@ -111,7 +114,7 @@
       <canvas id="game-canvas" width="960" height="540" aria-label="Camping Adventure game canvas"></canvas>
 
       <button id="btn-back-to-editor" class="playtest-back-btn hidden" type="button" title="Return to Level Editor (Tab / Esc)">
-        &#9998; Back to Editor
+        <img class="ui-icon" src="./assets/ui/icon-pencil.png" alt="" aria-hidden="true" /> Back to Editor
       </button>
 
       <div class="toast hidden" id="editor-toast" role="status" aria-live="polite"></div>
@@ -119,6 +122,10 @@
       <div class="overlay" id="overlay">
         <div class="overlay-card" id="overlay-card">
           <div class="overlay-badge" id="overlay-badge">13 WOODLAND TRAILS</div>
+          <div class="title-emblem-wrap hidden" id="title-emblem-wrap">
+            <img class="title-emblem-img" src="./assets/ui/ui-title-banner.png" alt="Camping Adventure emblem" />
+            <span class="title-emblem-text" id="title-emblem-text">Camping Adventure</span>
+          </div>
           <h2 id="overlay-title">Camping Adventure</h2>
           <p id="overlay-desc">
             Help Pip hike through 13 cozy trails, collect carrots and golden marshmallows, and reach the big campfire on Aurora Peak!
@@ -179,7 +186,7 @@
           <div class="overlay-badge">COURSEBOT</div>
           <h2>My Trails &amp; Templates</h2>
           <div class="courses-save-row">
-            <button id="cb-save-current" class="primary-btn" type="button">&#128190; Save Current Trail</button>
+            <button id="cb-save-current" class="primary-btn" type="button"><img class="ui-icon" src="./assets/ui/icon-save.png" alt="" aria-hidden="true" /> Save Current Trail</button>
             <button id="cb-export-json" class="ed-btn" type="button" title="Download trail + custom objects as JSON">&#11015; Export JSON</button>
             <button id="cb-import-json" class="ed-btn" type="button" title="Import a trail JSON file">&#11014; Import JSON</button>
             <input id="cb-import-file" type="file" accept=".json,application/json" class="hidden" />
@@ -191,7 +198,7 @@
               <div class="author-section-btns">
                 <button id="cb-campaign-new" class="ed-btn ed-btn-sm" type="button">+ Blank Trail</button>
                 <button id="cb-campaign-add-cur" class="ed-btn ed-btn-sm" type="button">+ Add Current</button>
-                <button id="cb-campaign-save-disk" class="ed-btn ed-btn-sm author-save-btn" type="button">&#128190; Save to Disk</button>
+                <button id="cb-campaign-save-disk" class="ed-btn ed-btn-sm author-save-btn" type="button"><img class="ui-icon ui-icon-sm" src="./assets/ui/icon-save.png" alt="" aria-hidden="true" /> Save to Disk</button>
               </div>
             </div>
             <div id="cb-campaign-list" class="courses-list"></div>
@@ -274,7 +281,7 @@
           <div class="studio-cleanup-card hidden" id="studio-cleanup-card">
             <div class="studio-section-bar">
               <span class="studio-label">Background &amp; Frame Cleanup</span>
-              <button id="studio-autodetect-btn" class="ed-btn ed-btn-sm ed-btn-accent" type="button" title="Auto-detect spritesheet columns and rows from cleaned frames">&#10024; Auto-Detect Grid</button>
+              <button id="studio-autodetect-btn" class="ed-btn ed-btn-sm ed-btn-accent" type="button" title="Auto-detect spritesheet columns and rows from cleaned frames"><img class="ui-icon ui-icon-sm" src="./assets/ui/icon-sparkle.png" alt="" aria-hidden="true" /> Auto-Detect Grid</button>
             </div>
 
             <div class="studio-cleanup-toggles">
@@ -432,10 +439,10 @@
       </div>
 
       <div class="studio-footer">
-        <button id="studio-delete" class="ed-btn ed-btn-danger hidden" type="button">&#128465; Delete Object Type</button>
+        <button id="studio-delete" class="ed-btn ed-btn-danger hidden" type="button"><img class="ui-icon ui-icon-sm" src="./assets/ui/icon-trash.png" alt="" aria-hidden="true" /> Delete Object Type</button>
         <div class="studio-footer-right">
           <button id="studio-cancel" class="secondary-btn" type="button">Cancel</button>
-          <button id="studio-save" class="primary-btn" type="button">&#10004; Save &amp; Use Object</button>
+          <button id="studio-save" class="primary-btn" type="button"><img class="ui-icon" src="./assets/ui/icon-save.png" alt="" aria-hidden="true" /> Save &amp; Use Object</button>
         </div>
       </div>
     </div>

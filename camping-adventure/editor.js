@@ -645,6 +645,35 @@
     });
   }
 
+  const TOOL_SPRITE_ICONS = {
+    select: './assets/ui/icon-select.png',
+    ground: './assets/ground.png',
+    bridge: './assets/rope-bridge.png',
+    crumble: './assets/crumble-bridge.png',
+    wreath: './assets/boost-ring.png',
+    bell: './assets/bell-switch.png',
+    gate_bridge: './assets/pine-gate.png',
+    hazard: './assets/bramble.png',
+    pinecone: './assets/pinecone.png',
+    checkpoint: './assets/lantern-post.png',
+    sign: './assets/signpost.png',
+    story: './assets/thought-cloud.png',
+    carrot: './assets/default-carrot.png',
+    star: './assets/default-star.png',
+    heart: './assets/heart.png',
+    enemy: './assets/default-enemy.png',
+    goal: './assets/tent.png',
+    eraser: './assets/ui/icon-eraser.png',
+  };
+
+  function renderToolIconHtml(tool) {
+    const src = TOOL_SPRITE_ICONS[tool.id];
+    if (src) {
+      return `<span class="tool-thumb"><img class="tool-ui-sprite" src="${src}" alt="" aria-hidden="true" /></span>`;
+    }
+    return `<span class="tool-icon">${tool.icon}</span>`;
+  }
+
   function buildPalette() {
     dom.palette.innerHTML = '';
 
@@ -656,7 +685,7 @@
         btn.className = 'tool-tile' + (t.id === ed.tool ? ' active' : '');
         btn.dataset.tool = t.id;
         btn.title = t.key ? `${t.label} (${t.key.toUpperCase()})` : t.label;
-        btn.innerHTML = `<span class="tool-icon">${t.icon}</span><span>${t.label}</span>`;
+        btn.innerHTML = `${renderToolIconHtml(t)}<span>${t.label}</span>`;
         btn.addEventListener('click', () => selectTool(t.id));
         dom.palette.appendChild(btn);
         continue;
@@ -686,6 +715,16 @@
           entry.img.addEventListener('load', () => drawTypeThumb(thumbCanvas, ov), { once: true });
         }
         thumbWrap.appendChild(thumbCanvas);
+        tile.appendChild(thumbWrap);
+      } else if (TOOL_SPRITE_ICONS[t.id]) {
+        const thumbWrap = document.createElement('span');
+        thumbWrap.className = 'tool-thumb';
+        const img = document.createElement('img');
+        img.className = 'tool-ui-sprite';
+        img.src = TOOL_SPRITE_ICONS[t.id];
+        img.alt = '';
+        img.setAttribute('aria-hidden', 'true');
+        thumbWrap.appendChild(img);
         tile.appendChild(thumbWrap);
       } else {
         const ic = document.createElement('span');
@@ -783,7 +822,7 @@
     addBtn.type = 'button';
     addBtn.className = 'tool-tile add-object-tile';
     addBtn.title = 'Create a new custom object with image or spritesheet';
-    addBtn.innerHTML = '<span class="tool-icon">&#10024;</span><span>+ New</span>';
+    addBtn.innerHTML = '<span class="tool-thumb"><img class="tool-ui-sprite" src="./assets/ui/icon-sparkle.png" alt="" aria-hidden="true" /></span><span>+ New</span>';
     addBtn.addEventListener('click', () => openStudio(null));
     dom.palette.appendChild(addBtn);
   }
@@ -4025,7 +4064,7 @@
     dom.scrubber.classList.remove('hidden');
     dom.btnBackToEditor.classList.add('hidden');
     dom.btnToggle.classList.add('active');
-    dom.btnToggle.innerHTML = '&#9654; Play Campaign';
+    dom.btnToggle.innerHTML = '<img class="ui-icon" src="./assets/ui/icon-play.png" alt="" aria-hidden="true" /> Play Campaign';
     dom.bottomHint.innerHTML =
       '<span>Maker Tip: <strong>+ New Object</strong> to add custom spritesheets &bull; <strong>Select (V)</strong> to move &amp; configure placed objects &bull; <strong>Right-click</strong> erase &bull; <strong>Tab</strong> playtest</span>';
     updateCanvasCursor();
@@ -4043,7 +4082,7 @@
     dom.scrubber.classList.add('hidden');
     dom.btnBackToEditor.classList.add('hidden');
     dom.btnToggle.classList.remove('active');
-    dom.btnToggle.innerHTML = '&#9998; Level Maker';
+    dom.btnToggle.innerHTML = '<img class="ui-icon" src="./assets/ui/icon-pencil.png" alt="" aria-hidden="true" /> Level Maker';
     dom.bottomHint.innerHTML =
       '<span>Tip: Press <strong>F</strong> or <strong>Shift</strong> to throw carrots at hedgehogs &bull; Collect woodland hearts &amp; light lanterns to restore health &bull; Bounce on red mushrooms</span>';
     canvas.classList.remove('editor-cursor', 'editor-select-cursor', 'editor-grab-cursor');
