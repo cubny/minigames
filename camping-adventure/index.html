@@ -23,11 +23,11 @@
           <span class="hearts" id="hearts-display"></span>
         </div>
         <div class="pill" id="hud-carrots" title="Carrots you can throw (F / Shift)">
-          <span class="pill-icon" aria-hidden="true">&#129365;</span>
+          <img class="hud-sprite-icon hud-carrot-icon" id="hud-carrot-img" src="./assets/default-carrot.png" alt="" aria-hidden="true" />
           <span class="pill-value" id="carrots-text">0</span>
         </div>
         <div class="pill" title="Golden marshmallows">
-          <span class="pill-icon" aria-hidden="true">&#11088;</span>
+          <img class="hud-sprite-icon hud-star-icon" id="hud-star-img" src="./assets/default-star.png" alt="" aria-hidden="true" />
           <span class="pill-value" id="stars-text">0 / 3</span>
         </div>
       </div>
@@ -145,7 +145,7 @@
           <button class="touch-btn" id="touch-right" type="button" aria-label="Move right">&rarr;</button>
         </div>
         <div class="touch-right-group">
-          <button class="touch-btn touch-throw" id="touch-throw" type="button" aria-label="Throw carrot">&#129365;</button>
+          <button class="touch-btn touch-throw" id="touch-throw" type="button" aria-label="Throw carrot"><img class="touch-carrot-img" src="./assets/default-carrot.png" alt="" aria-hidden="true" /></button>
           <button class="touch-btn touch-jump" id="touch-jump" type="button" aria-label="Jump">JUMP</button>
         </div>
       </div>

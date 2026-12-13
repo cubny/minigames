@@ -117,18 +117,53 @@ body {
 
 .hearts {
   display: inline-flex;
-  gap: 3px;
-  font-size: 0.95rem;
+  align-items: center;
+  gap: 4px;
   line-height: 1;
 }
 
-.heart-full {
-  color: #ef5a4f;
-  text-shadow: 0 1px 4px rgba(239, 90, 79, 0.45);
+.hud-heart-img {
+  width: 18px;
+  height: 16px;
+  object-fit: contain;
+  display: block;
+  transition: opacity 0.18s ease, filter 0.18s ease, transform 0.18s ease;
 }
 
-.heart-empty {
-  color: rgba(255, 255, 255, 0.2);
+.hud-heart-img.heart-full {
+  filter: drop-shadow(0 1px 4px rgba(239, 90, 79, 0.45));
+}
+
+.hud-heart-img.heart-empty {
+  opacity: 0.24;
+  filter: grayscale(1) brightness(0.75);
+}
+
+.hud-sprite-icon {
+  display: block;
+  height: 20px;
+  width: auto;
+  max-width: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.hud-carrot-icon {
+  height: 21px;
+  transform: rotate(16deg);
+}
+
+.hud-star-icon {
+  height: 19px;
+}
+
+.touch-carrot-img {
+  height: 28px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+  transform: rotate(18deg);
+  pointer-events: none;
 }
 
 .top-actions {

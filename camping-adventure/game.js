@@ -38,6 +38,8 @@
     heartsDisplay: document.getElementById('hearts-display'),
     carrotsText: document.getElementById('carrots-text'),
     hudCarrots: document.getElementById('hud-carrots'),
+    hudCarrotImg: document.getElementById('hud-carrot-img'),
+    hudStarImg: document.getElementById('hud-star-img'),
     starsText: document.getElementById('stars-text'),
     btnMute: document.getElementById('btn-mute'),
     btnRestart: document.getElementById('btn-restart'),
@@ -5366,10 +5368,22 @@
       : 0;
     ui.starsText.textContent = `${state.levelStars} / ${state.level ? state.level.stars.length + customStarsCount : 3}`;
 
+    const overrides = (state.level && state.level.builtinOverrides) || campaign.builtinOverrides || {};
+    const carrotOv = overrides.carrot;
+    if (ui.hudCarrotImg && carrotOv && carrotOv.sprite && carrotOv.sprite.src) {
+      ui.hudCarrotImg.src = carrotOv.sprite.src;
+    }
+    const starOv = overrides.star;
+    if (ui.hudStarImg && starOv && starOv.sprite && starOv.sprite.src) {
+      ui.hudStarImg.src = starOv.sprite.src;
+    }
+    const heartOv = overrides.heart;
+    const heartSrc = (heartOv && heartOv.sprite && heartOv.sprite.src) || './assets/heart.png';
+
     if (p) {
       let html = '';
       for (let i = 0; i < p.maxHp; i++) {
-        html += `<span class="${i < p.hp ? 'heart-full' : 'heart-empty'}">&#10084;</span>`;
+        html += `<img class="hud-heart-img ${i < p.hp ? 'heart-full' : 'heart-empty'}" src="${heartSrc}" alt="" aria-hidden="true" />`;
       }
       ui.heartsDisplay.innerHTML = html;
     }
