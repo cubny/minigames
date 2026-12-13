@@ -5511,6 +5511,21 @@
       .replace(/>/g, '&gt;');
   }
 
+  function getHudSpriteSrc(key, fallback) {
+    const overrides = (state.level && state.level.builtinOverrides) || campaign.builtinOverrides || {};
+    const ov = overrides[key];
+    return (ov && ov.sprite && ov.sprite.src) || fallback;
+  }
+
+  function hudIconHtml(key) {
+    if (key === 'carrot') {
+      const src = getHudSpriteSrc('carrot', './assets/default-carrot.png');
+      return `<img class="hud-sprite-icon hud-carrot-icon" src="${src}" alt="" aria-hidden="true" />`;
+    }
+    const src = getHudSpriteSrc('star', './assets/default-star.png');
+    return `<img class="hud-sprite-icon hud-star-icon" src="${src}" alt="" aria-hidden="true" />`;
+  }
+
   function openTrailsModal() {
     if (!ui.trailsModal || !ui.trailsMapStage) return;
     sfx.uiClick();
@@ -5519,7 +5534,7 @@
     const totalStarsEarned = LEVELS.reduce((acc, _, idx) => acc + ((progress.cleared[idx] && progress.cleared[idx].stars) || 0), 0);
     const totalStarsMax = LEVELS.reduce((acc, l) => acc + (l.stars ? l.stars.length : 0), 0);
     if (ui.trailsSummary) {
-      ui.trailsSummary.textContent = `${totalCleared} / ${LEVELS.length} Trails Cleared  •  ⭐ ${totalStarsEarned} / ${totalStarsMax} Marshmallows`;
+      ui.trailsSummary.innerHTML = `${totalCleared} / ${LEVELS.length} Trails Cleared &nbsp;&bull;&nbsp; ${hudIconHtml('star')} ${totalStarsEarned} / ${totalStarsMax} Marshmallows`;
     }
 
     // Determine active trail focus (current trail if unlocked, otherwise highest unlocked trail)
@@ -5717,9 +5732,16 @@
         }
       }
       if (ui.mapInspStars) {
-        ui.mapInspStars.textContent = unlocked
-          ? `${'⭐'.repeat(earned)}${'☆'.repeat(Math.max(0, starMax - earned))}`
-          : '🔒';
+        if (unlocked) {
+          const starSrc = getHudSpriteSrc('star', './assets/default-star.png');
+          let sHtml = '';
+          for (let s = 0; s < starMax; s++) {
+            sHtml += `<img class="hud-sprite-icon hud-star-icon ${s < earned ? '' : 'is-unearned'}" src="${starSrc}" alt="" aria-hidden="true" />`;
+          }
+          ui.mapInspStars.innerHTML = sHtml;
+        } else {
+          ui.mapInspStars.textContent = '🔒';
+        }
       }
       if (ui.mapInspPlay) {
         ui.mapInspPlay.disabled = !unlocked;
@@ -6056,8 +6078,8 @@
           }
         },
         stats: [
-          `&#129365; ${state.levelCarrots} Carrots`,
-          `&#11088; ${state.levelStars} / ${state.level.stars.length + (state.level.customObjects || []).filter((o) => o.kind === 'collectible' && o.cfg.effect === 'star').length} Marshmallows`,
+          `${hudIconHtml('carrot')} ${state.levelCarrots} Carrots`,
+          `${hudIconHtml('star')} ${state.levelStars} / ${state.level.stars.length + (state.level.customObjects || []).filter((o) => o.kind === 'collectible' && o.cfg.effect === 'star').length} Marshmallows`,
         ],
       });
       return;
@@ -6080,8 +6102,8 @@
         secondaryLabel: 'Trail Map',
         onSecondary: openTrailsModal,
         stats: [
-          `&#129365; ${state.totalCarrots} Carrots`,
-          `&#11088; ${state.totalStars} / ${maxStars} Marshmallows`,
+          `${hudIconHtml('carrot')} ${state.totalCarrots} Carrots`,
+          `${hudIconHtml('star')} ${state.totalStars} / ${maxStars} Marshmallows`,
         ],
       });
     } else {
@@ -6110,8 +6132,8 @@
           hideOverlay();
         },
         stats: [
-          `&#129365; ${state.levelCarrots} Carrots`,
-          `&#11088; ${state.levelStars} / ${levelMaxStars} Marshmallows`,
+          `${hudIconHtml('carrot')} ${state.levelCarrots} Carrots`,
+          `${hudIconHtml('star')} ${state.levelStars} / ${levelMaxStars} Marshmallows`,
         ],
       });
     }
